@@ -46,7 +46,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .facts dt{color:var(--mute)}.facts dd{margin:0;font-weight:600;text-align:right}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .row label{font-size:14px;color:var(--mute);flex:1 1 100%}
-input[type=range]{flex:1;accent-color:var(--brass);height:44px}
+input[type=range]{flex:1;accent-color:var(--brass);height:44px;cursor:pointer;touch-action:none}
 input[type=number],select{width:92px;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 select{width:100%}
 .seg{display:flex;flex:1}.seg button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
@@ -79,7 +79,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
-    <div class="hint"><img src="ies.png" width="75" alt=""><br><b>Departamento de Tecnologia:</b> <span id="hint"></span></div>
+    <div class="hint"><img src="ies.png" width="75" alt=""><br><b>Departamento de Tecnologia</b></div>
   </section>
 
   <aside>
@@ -396,7 +396,7 @@ function editLabel(l,isNew){editing={l,isNew,old:l.text};const ed=$('labEd');ed.
 function endEdit(ok){if(!editing)return;const{l,isNew,old}=editing,ed=$('labEd');editing=null;ed.style.display='none';
   if(ok){l.text=ed.value.trim()}else l.text=old;if(!l.text){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}else if(!isNew&&ok&&l.text!==old)undoStack.push(JSON.stringify({...JSON.parse(save()),labels:labels.map(x=>x===l?{...x,text:old}:x)}));
   refresh()}
-function setLabelMode(v){labelMode=v;$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
+function setLabelMode(v){labelMode=v;if(v)toast('Toca el lienzo donde quieras la etiqueta y escribe; Intro para terminar');$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
 // tensiones sobre cada tramo de cuerda
 function drawTensions(){if(!showT||!an)return;const px=1/view.s,col=css('--out'),placed=[];ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
   for(const c of cables){const T=an.Tall.get(c.id),p=path(c);if(T==null||!p)continue;const t='T = '+nf(T,T<10?1:0)+' N';
@@ -417,9 +417,10 @@ function supports(){const T=an?an.Tall:new Map(),f=new Map(),add=(e,x,y)=>{const
     // fijas: el soporte aguanta cuerdas + peso de las poleas; móviles: la varilla transmite lo que sostienen las cuerdas menos ese peso
     out.push({c,F:Math.hypot(x,y)})}return out}
 function drawSupports(){if(!showT||!an)return;const px=1/view.s,col='#5d6a79';ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
-  for(const{c,F}of supports()){if(F<.5)continue;const fixed=c.mem[0].fixed,t='Soporte: '+nf(F,F<10?1:0)+' N',w=ctx.measureText(t).width+10*px,h=20*px;
-    let p;if(fixed)p=c.t>60*px?c.F.W({x:c.x,y:c.t/2}):c.F.W({x:c.x+c.w/2+w/2+6*px,y:c.t+10*px});
-    else{const B=grpBox(c.mem.length?grpOf(c.mem[0]):[]);p=B.m>0?c.F.W({x:c.x,y:(c.b+B.top)/2}):c.F.W({x:c.x+c.w/2+w/2+6*px,y:c.b})}
+  for(const{c,F}of supports()){if(F<.5)continue;const fixed=c.mem[0].fixed,t=nf(F,F<10?1:0)+' N',w=ctx.measureText(t).width+10*px,h=20*px;
+    // centrada sobre la varilla: la del techo en las fijas, la de la carga o el gancho en las móviles
+    let p;if(fixed)p=c.F.W({x:c.x,y:Math.max(c.t/2,h/2+2*px)});
+    else{const B=grpBox(grpOf(c.mem[0]));p=c.F.W({x:c.x,y:B.m>0?(c.b+B.top)/2:c.b+Math.max(c.rb*.6,30)*.25})}
     ctx.fillStyle=css('--paper');ctx.globalAlpha=.95;ctx.beginPath();ctx.roundRect(p.x-w/2,p.y-h/2,w,h,4*px);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;ctx.stroke();ctx.fillStyle=col;ctx.fillText(t,p.x,p.y+px)}}
 function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(kgT(F),x,y+16*px);ctx.restore()}
 function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
@@ -489,19 +490,22 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   $('fVM').textContent=a.ok&&a.F>1e-9?nf(a.Wsum/a.F,2):'—';
   if(a.ok){const j=a.B.reduce((b,x,i)=>x.m>a.B[b].m?i:b,0),r=Math.abs(a.rise[j]);
     $('fRun').textContent=a.D.t==='hand'?'sube '+nf(r*100,1)+' cm por cada metro de cuerda':'sube '+nf(r*TAU,0)+' mm por vuelta de manivela'}else $('fRun').textContent='—';
-  $('hint').textContent=labelMode?'toca el lienzo donde quieras poner la etiqueta y escribe; Intro para terminar.':drawMode?'traza un círculo (polea), un rectángulo (carga) o una cuerda de un enganche a otro; si la terminas en el aire, ahí va la mano. Esc para salir.':'arrastra las piezas, arrastra la mano roja en cualquier dirección o gira la manivela del torno; Subir y Bajar animan el movimiento.';
   // tabla
   const tb=$('tb');tb.innerHTML='';
   cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
     tr.innerHTML=`<td>Cuerda ${i+1}</td><td>${c.n.map(n=>nm.get(n.e)+(n.k==='drum'?(n.d===2?' (r₂)':' (tambor)'):n.k==='hook'&&E(n.e)&&E(n.e).t==='pulley'?' (gancho)':'')).join(' → ')}</td><td class="n">${T!=null?nf(T,0)+' N':'—'}</td><td class="n">${nf(clen(c)/1000,2)} m</td>`;
     tr.onclick=()=>{sel={t:'cable',id:c.id};dirty=true;ui()};tb.appendChild(tr)});
   if(!cables.length)tb.innerHTML='<tr><td colspan="4" class="empty">Todavía no hay cuerdas: dibújalas con ✎ Dibujar.</td></tr>';
-  if(!noSel)selPanel(nm)}
+  // no rehacer el panel mientras se está usando uno de sus controles (si no, la barra se «suelta» a mitad de arrastre)
+  if(!noSel&&!$('selBody').contains(document.activeElement))selPanel(nm)}
 function field(lbl,val,min,max,stp,set){const d=document.createElement('div');d.className='row';const id='f'+Math.random().toString(36).slice(2,7);
   d.innerHTML=`<label for="${id}">${lbl}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${stp}" value="${val}"><input type="number" min="${min}" max="${max*5}" step="${stp}" value="${val}" aria-label="${lbl}">`;
-  const [r,n]=d.querySelectorAll('input');let pushed=false;const f=v=>{if(!isFinite(v))return;if(!pushed){push();pushed=true}endSim();set(v);r.value=n.value=v;refreshLite()};
-  r.oninput=()=>f(+r.value);n.onchange=()=>f(+n.value);r.onchange=()=>{pushed=false;refresh()};return d}
-function refreshLite(){dirty=true;an=null;sws.clear();analyzeAll();try{localStorage.setItem(KEY,save())}catch(e){}noSel=true;ui();noSel=false}
+  const [r,n]=d.querySelectorAll('input');let pushed=false;
+  // al arrastrar la barra solo se cambia el valor y se redibuja; el análisis completo se hace como mucho una vez por fotograma
+  const f=(v,from)=>{if(!isFinite(v))return;if(!pushed){push();pushed=true}endSim();set(v);if(from!==r)r.value=v;if(from!==n)n.value=v;dirty=true;liteLater()};
+  r.oninput=()=>f(+r.value,r);n.onchange=()=>f(+n.value,n);r.onchange=()=>{pushed=false;refresh()};return d}
+let liteRAF=0;function liteLater(){if(!liteRAF)liteRAF=requestAnimationFrame(()=>{liteRAF=0;refreshLite()})}
+function refreshLite(){dirty=true;an=null;sws.clear();analyzeAll();noSel=true;ui();noSel=false}
 function btn(t,cls,f){const b=document.createElement('button');b.className='btn '+(cls||'');b.textContent=t;b.onclick=f;return b}
 function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(sel&&sel.t==='label'){const l=labels.find(x=>x.id===sel.id);if(l){$('selEmpty').hidden=true;$('selName').textContent='Etiqueta';const r=document.createElement('div');r.className='row';
@@ -519,8 +523,8 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(e.t==='pulley'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Tipo de polea"><button>Fija</button><button>Móvil</button></div>';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
     const setF=v=>{push();endSim();for(const x of els)if(x.t==='pulley'&&x.grp===e.grp)x.fixed=v;refresh()};bf.onclick=()=>setF(true);bm.onclick=()=>setF(false);body.appendChild(s);
-    body.appendChild(field('Diámetro (mm)',e.r*2,40,800,10,v=>e.r=v/2));
-    if(!e.fixed)body.appendChild(field('Carga que cuelga del bloque (kg)',e.m||0,0,500,1,v=>e.m=v));
+    body.appendChild(field('Diámetro (mm)',e.r*2,40,800,2,v=>e.r=v/2));
+    if(!e.fixed)body.appendChild(field('Carga que cuelga del bloque (kg)',e.m||0,0,500,.5,v=>e.m=v));
     const addIn=(dx,dy,r)=>()=>{push();endSim();const n=add({t:'pulley',x:e.x+dx,y:e.y+dy,r,fixed:e.fixed,grp:e.grp,m:0});sel={t:'el',id:n.id};refresh()};
     const r2=Math.max(20,Math.round(e.r*.7/5)*5),col=stackOf(e);
     g.appendChild(btn('+ Al lado (mismo bloque)','',addIn(e.r*2+30,0,e.r)));
@@ -529,10 +533,10 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     if(els.some(x=>x!==e&&x.t==='pulley'&&x.grp===e.grp))g.appendChild(btn('Separar del bloque','',()=>{push();endSim();e.grp=e.id;refresh()}))}
   if(e.t==='pulley'&&an&&an.Tall.size){const sp=supports().find(q=>q.c.mem.includes(e));if(sp){const p=document.createElement('p');p.className='empty';p.style.marginTop='8px';p.textContent='Fuerza en '+(e.fixed?'el soporte':'la varilla')+(sp.c.mem.length>1?' (de toda la columna)':'')+': '+nf(sp.F,0)+' N';body.appendChild(p)}}
   if(e.t==='pulley'&&grpOf(e).length>1){const p=document.createElement('p');p.className='empty';p.style.marginTop='8px';p.textContent='Arrastra para mover todo el bloque; con Mayús pulsada mueves solo esta polea.';body.appendChild(p)}
-  if(e.t==='load')body.appendChild(field('Masa (kg)',e.m||0,1,500,1,v=>e.m=v));
-  if(e.t==='winch'){body.appendChild(field(e.r2>0?'Radio del tambor grande r₁ (mm)':'Radio del tambor r (mm)',e.r1,20,400,5,v=>e.r1=v));
-    if(e.r2>0)body.appendChild(field('Radio del tambor pequeño r₂ (mm)',e.r2,10,395,5,v=>e.r2=Math.min(v,e.r1-5)));
-    body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,10,v=>e.R=v))}
+  if(e.t==='load')body.appendChild(field('Masa (kg)',e.m||0,1,500,.5,v=>e.m=v));
+  if(e.t==='winch'){body.appendChild(field(e.r2>0?'Radio del tambor grande r₁ (mm)':'Radio del tambor r (mm)',e.r1,20,400,1,v=>e.r1=v));
+    if(e.r2>0)body.appendChild(field('Radio del tambor pequeño r₂ (mm)',e.r2,10,395,1,v=>e.r2=Math.min(v,e.r1-5)));
+    body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,2,v=>e.R=v))}
   if(e.t==='hand'){const p=document.createElement('p');p.className='empty';p.textContent='Arrástrala para tirar de la cuerda. Para cambiar la dirección en la que tira, borra la cuerda y dibújala de nuevo.';body.appendChild(p)}
   g.appendChild(btn('Eliminar','',delSel));body.appendChild(g)}
 
@@ -645,7 +649,7 @@ function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=
 $('labBtn').onclick=()=>setLabelMode(!labelMode);
 $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!showT;$('tenBtn').setAttribute('aria-pressed',showT);try{localStorage.setItem('polipastos-tensiones',showT?'1':'0')}catch(e){}dirty=true};
 $('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
-$('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);drawMode=!drawMode;$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
+$('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
 $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').onclick=fit;
 $('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');
 $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
