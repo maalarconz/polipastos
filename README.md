@@ -20,7 +20,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - Puede haber **varios mecanismos independientes** en el mismo lienzo, cada uno con su mano o su torno: se mueven por separado y el panel muestra el de la pieza seleccionada (o el último que has movido).
 - Opcionalmente tiene en cuenta la masa de las poleas móviles.
 - Ejemplos: polea fija, polea móvil, polipasto de 4 poleas, polipasto con poleas en vertical, polipasto potencial (3 poleas móviles), torno, torno diferencial y dos mecanismos a la vez.
-- Deshacer (Ctrl+Z), zoom, desplazamiento, guardado automático en el navegador y abrir/guardar en `.json`.
+- Deshacer (Ctrl+Z), zoom, desplazamiento, guardado automático en el navegador y abrir diseños `.json`. Como en engranajes, el botón «💾 Guardar…» está oculto y se activa (hasta recargar la página) al escribir la palabra clave en una etiqueta; el código solo contiene su huella SHA-256.
 
 ## Fórmulas (poleas ideales)
 

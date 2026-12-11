@@ -136,7 +136,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <option value="dif">Torno diferencial (VM = 2R / (r₁ − r₂))</option>
         <option value="dos">Dos mecanismos: polea móvil y torno</option>
       </select></div>
-      <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" title="Guardar el diseño en un fichero .json">💾 Guardar…</button></div>
+      <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
       <input type="file" id="openFile" accept=".json,application/json" hidden>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
     </div>
@@ -392,9 +392,13 @@ function drawLabels(){const px=1/view.s;for(const l of labels){if(editing&&editi
     ctx.beginPath();ctx.roundRect(b.x,b.y,b.w,b.h,6*px);ctx.fillStyle=css('--card');ctx.fill();ctx.lineWidth=(on?2.5:1.2)*px;ctx.strokeStyle=on?css('--out'):css('--mute');ctx.stroke();
     ctx.fillStyle=css('--ink');ctx.font=`600 ${15*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(l.text,l.x,l.y+px)}
   if(editing){const q=toS(editing.l),ed=$('labEd');ed.style.left=q.x+'px';ed.style.top=q.y+'px'}}
-function editLabel(l,isNew){editing={l,isNew,old:l.text};const ed=$('labEd');ed.value=l.text;ed.style.display='block';dirty=true;draw();setTimeout(()=>{ed.focus();ed.select()},0)}
-function endEdit(ok){if(!editing)return;const{l,isNew,old}=editing,ed=$('labEd');editing=null;ed.style.display='none';
-  if(ok){l.text=ed.value.trim()}else l.text=old;if(!l.text){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}else if(!isNew&&ok&&l.text!==old)undoStack.push(JSON.stringify({...JSON.parse(save()),labels:labels.map(x=>x===l?{...x,text:old}:x)}));
+function editLabel(l,isNew){editing={l,isNew,old:l.text};const ed=$('labEd');ed.value=l.text;ed.style.display='block';dirty=true;draw();ed.focus();setTimeout(()=>{ed.focus();ed.select()},0)}
+function endEdit(ok){if(!editing)return;const{l,isNew,old}=editing,ed=$('labEd'),v=ed.value.trim();editing=null;ed.style.display='none';
+  // la palabra clave no se queda como etiqueta: activa «Guardar» y la etiqueta vuelve a como estaba
+  if(ok&&v){isKey(v).then(k=>{if(k){l.text=old;if(!old){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}unlockSave();refresh()}else finishEdit(l,isNew,old,ok,v)});return}
+  finishEdit(l,isNew,old,ok,v)}
+function finishEdit(l,isNew,old,ok,v){
+  if(ok){l.text=v}else l.text=old;if(!l.text){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}else if(!isNew&&ok&&l.text!==old)undoStack.push(JSON.stringify({...JSON.parse(save()),labels:labels.map(x=>x===l?{...x,text:old}:x)}));
   refresh()}
 function setLabelMode(v){labelMode=v;if(v)toast('Toca el lienzo donde quieras la etiqueta y escribe; Intro para terminar');$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
 // tensiones sobre cada tramo de cuerda
@@ -510,7 +514,7 @@ function btn(t,cls,f){const b=document.createElement('button');b.className='btn 
 function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(sel&&sel.t==='label'){const l=labels.find(x=>x.id===sel.id);if(l){$('selEmpty').hidden=true;$('selName').textContent='Etiqueta';const r=document.createElement('div');r.className='row';
     r.innerHTML='<label for="labTxt">Texto (arrástrala para moverla; doble clic para editarla en el lienzo)</label><input type="text" id="labTxt" maxlength="80" autocomplete="off" style="flex:1;width:auto;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">';
-    const i=r.querySelector('input');i.value=l.text;let pushed=false;i.oninput=()=>{if(!pushed){push();pushed=true}l.text=i.value;dirty=true};i.onchange=()=>{if(!l.text.trim()){delSel();return}refresh()};
+    const i=r.querySelector('input');i.value=l.text;let pushed=false;i.oninput=()=>{if(!pushed){push();pushed=true}l.text=i.value;dirty=true};i.onchange=()=>{const v=l.text.trim(),o=JSON.parse(undoStack[undoStack.length-1]||'{}');isKey(v).then(k=>{if(k){const prev=(o.labels||[]).find(x=>x.id===l.id);l.text=prev?prev.text:'';unlockSave();if(!l.text){delSel();return}refresh();return}if(!v){delSel();return}refresh()})};
     r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}}const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
   $('selEmpty').hidden=!!(e||c);if(!e&&!c){$('selName').textContent='Selección';return}
   const g=document.createElement('div');g.className='grid2';g.style.marginTop='8px';
@@ -657,7 +661,15 @@ $('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[]
 $('home').onclick=goHome;
 $('pmN').value=pm;$('pmN').onchange=e=>{push();pm=Math.max(0,+e.target.value||0);endSim();refresh()};
 for(const [id,d] of[['up',1],['down',-1]]){const b=$(id);b.addEventListener('pointerdown',()=>{hold=d});for(const t of['pointerup','pointerleave','pointercancel'])b.addEventListener(t,()=>{hold=0})}
-$('saveBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([save()],{type:'application/json'}));a.download='polipasto.json';a.click()};
+/* guardar en fichero: oculto hasta escribir la palabra clave en una etiqueta (solo se guarda su huella SHA-256, nunca la palabra en claro) */
+const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
+async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
+function unlockSave(){$('saveBtn').hidden=false;toast('Guardado en fichero activado: botón «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultará al recargar la página.')}
+function saveFile(){if($('saveBtn').hidden)return;const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`polipastos-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'polipastos',version:1,saved:d.toISOString(),...JSON.parse(save())},null,1)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('saveBtn').onclick=saveFile;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!$('saveBtn').hidden){e.preventDefault();saveFile()}});
 $('openBtn').onclick=()=>$('openFile').click();
 $('openFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{push();load(t);fit();toast('Diseño abierto')}).catch(()=>toast('No se pudo abrir el fichero'));e.target.value=''};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;
