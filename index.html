@@ -447,7 +447,11 @@ function btn(t,cls,f){const b=document.createElement('button');b.className='btn 
 function selPanel(nm){const body=$('selBody');body.innerHTML='';const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
   $('selEmpty').hidden=!!(e||c);if(!e&&!c){$('selName').textContent='Selección';return}
   const g=document.createElement('div');g.className='grid2';g.style.marginTop='8px';
-  if(c){$('selName').textContent='Cuerda '+(cables.indexOf(c)+1);const T=an&&an.Tall.get(c.id);const p=document.createElement('p');p.className='empty';p.textContent=T!=null?'Tensión: '+nf(T,0)+' N (igual en todos sus tramos).':'Tensión: —';body.appendChild(p);g.appendChild(btn('Eliminar cuerda','',delSel));body.appendChild(g);return}
+  if(c){$('selName').textContent='Cuerda '+(cables.indexOf(c)+1);const T=an&&an.Tall.get(c.id);const p=document.createElement('p');p.className='empty';p.textContent=T!=null?'Tensión: '+nf(T,0)+' N (igual en todos sus tramos).':'Tensión: —';body.appendChild(p);c.n.forEach((n,i)=>{if(n.k!=='wrap')return;const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.style.flex='1';t.style.fontSize='14px';
+      t.textContent=nm.get(n.e)+': la rodea en sentido '+(n.s<0?'horario ↻':'antihorario ↺');r.appendChild(t);
+      r.appendChild(btn('Cambiar sentido','',()=>{push();endSim();n.s*=-1;refresh()}));
+      r.appendChild(btn('Quitar','',()=>{push();endSim();c.n.splice(i,1);refresh()}));body.appendChild(r)});
+    g.appendChild(btn('Eliminar cuerda','',delSel));body.appendChild(g);return}
   $('selName').textContent=(e.t==='pulley'?(e.fixed?'Polea fija ':'Polea móvil '):e.t==='load'?'Carga ':e.t==='winch'?(e.r2>0?'Torno diferencial ':'Torno '):e.t==='hand'?'':'')+nm.get(e.id);
   if(e.t==='pulley'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Tipo de polea"><button>Fija</button><button>Móvil</button></div>';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
@@ -478,10 +482,20 @@ function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
     else{const x0=Math.min(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y));sel={t:'el',id:add({t:'load',x:Math.round(cx),y:Math.round(y0-20),m:20}).id};toast('Carga de 20 kg')}
     refresh();return}
   const A=hitAttach(p0),Z=hitAttach(pn),runs=[];
-  for(const e of els){if(e.t!=='pulley')continue;let run=null;const close=()=>{if(run&&Math.abs(run.sw)>.6&&!(run.i0===0&&A&&A.e===e.id&&A.k==='hook')&&!(run.i1===pts.length-1&&Z&&Z.e===e.id&&Z.k==='hook'))runs.push({i:(run.i0+run.i1)/2,e:e.id,s:run.sw>0?-1:1});run=null};
-    for(let i=0;i<pts.length;i++){const p=pts[i],d=Math.hypot(p.x-e.x,p.y-e.y),a=Math.atan2(p.y-e.y,p.x-e.x);
-      if(d<e.r+tol){if(!run)run={i0:i,i1:i,sw:0,a};else{let da=a-run.a;da=mod(da+Math.PI)-Math.PI;run.sw+=da;run.a=a;run.i1=i}}else close()}close()}
-  runs.sort((a,b)=>a.i-b.i);if(!runs.length&&(!A||!Z)){toast('Una cuerda debe rodear alguna polea o ir de un enganche a otro');return}
+  // cada punto del trazo (remuestreado) se asigna a la polea cuyo borde tiene más cerca; una polea queda rodeada solo si el trazo gira a su alrededor
+  const st=6/view.s,R=[pts[0]];for(const p of pts)if(Math.hypot(p.x-R[R.length-1].x,p.y-R[R.length-1].y)>=st)R.push(p);
+  const N=R.length,hd=R.map((p,i)=>i<N-1?Math.atan2(R[i+1].y-p.y,R[i+1].x-p.x):0),PL=els.filter(e=>e.t==='pulley');
+  const own=R.map(p=>{let best=null,bd=1e9;for(const e of PL){const d=Math.hypot(p.x-e.x,p.y-e.y),g=Math.abs(d-e.r);if(d<e.r+tol&&g<bd){bd=g;best=e}}return best});
+  for(const e of PL){let i=0;while(i<N){if(own[i]!==e){i++;continue}let j=i;while(j+1<N&&(own[j+1]===e||(own[j+2]===e&&own[j+1]!==null&&false)||(j+2<N&&own[j+1]==null&&own[j+2]===e)))j++;
+      // giro neto del trazo entre la entrada y la salida (robusto al temblor de la mano); el sentido sale del ángulo barrido alrededor del eje
+      const dir=(k0,k1)=>{k0=Math.max(0,Math.min(N-1,k0));k1=Math.max(0,Math.min(N-1,k1));return Math.atan2(R[k1].y-R[k0].y,R[k1].x-R[k0].x)};
+      const net=Math.abs(mod(dir(j,j+4)-dir(i-4,i)+Math.PI)-Math.PI);let sw=0;const cum=[];
+      for(let k=i+1;k<=j;k++){const a0=Math.atan2(R[k-1].y-e.y,R[k-1].x-e.x),a1=Math.atan2(R[k].y-e.y,R[k].x-e.x);sw+=mod(a1-a0+Math.PI)-Math.PI;cum.push([k,sw])}
+      const turn=net>.9&&j-i>=2?-sw:0;
+      const atA=i<=1&&A&&A.e===e.id&&A.k==='hook',atZ=j>=N-2&&Z&&Z.e===e.id&&Z.k==='hook';
+      if(turn&&!atA&&!atZ){const half=cum.find(c=>Math.abs(c[1])>=Math.abs(sw)/2);runs.push({i:half?half[0]:(i+j)/2,e:e.id,s:sw>0?-1:1})}
+      i=j+1}}
+  runs.sort((a,b)=>a.i-b.i);for(let k=runs.length-1;k>0;k--)if(runs[k].e===runs[k-1].e)runs.splice(k,1);// la misma polea dos veces seguidas es un mismo giroif(!runs.length&&(!A||!Z)){toast('Una cuerda debe rodear alguna polea o ir de un enganche a otro');return}
   push();endSim();
   const mk=(h,p,first)=>{if(h){if(h.k==='new-anchor')return{e:add({t:'anchor',x:Math.round(p.x),y:0}).id,k:'hook'};if(h.k==='drum'){const w=E(h.e);let d=1,side=Math.sign(p.x-w.x)||1;
         if(w.r2>0){const used=cables.filter(c=>c.n.some(n=>n.e===w.id&&n.k==='drum')).flatMap(c=>c.n.filter(n=>n.e===w.id&&n.k==='drum'));d=used.some(n=>n.d===1)&&!used.some(n=>n.d===2)?2:used.length?1:(Math.abs(Math.hypot(p.x-w.x,p.y-w.y)-w.r2)<Math.abs(Math.hypot(p.x-w.x,p.y-w.y)-w.r1)?2:1);side=d===1?-1:1}
@@ -593,6 +607,7 @@ let saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}
 if(saved)try{load(saved)}catch(e){saved=null}
 if(!saved){EX.poli4();refresh()}
 resize();ui();requestAnimationFrame(frame);
+if(location.hash==='#test')window.__t={toS,path,load,save,get cables(){return cables}};
 }
 </script>
 </body>
