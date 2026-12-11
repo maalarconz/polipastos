@@ -1,0 +1,31 @@
+# Poleas y polipastos
+
+Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin instalar nada. Es el compañero del simulador de [engranajes](https://github.com/maalarconz/engranajes) y sigue su mismo estilo: un único `index.html` con un lienzo de plano técnico y un panel de control.
+
+## Qué hace
+
+- Dibuja a mano con el modo **✎ Dibujar** (tecla D): un círculo se convierte en una **polea** (fija si está cerca del techo, móvil si está más abajo), un rectángulo en una **carga**, y un trazo abierto en una **cuerda**.
+- Las cuerdas empiezan y terminan en un punto de enganche: el techo, una carga, el gancho de una polea (pulsa cerca de su centro) o el tambor de un torno. Si terminas el trazo en el aire, allí se pone la **mano** que tira. Al pasar alrededor de una polea, el lado por el que la rodeas decide por dónde va la cuerda.
+- Añade poleas fijas y móviles, cargas, **tornos** y **tornos diferenciales** desde el panel. Varias poleas pueden formar un mismo **bloque** («+ Polea en el mismo bloque»), como en los polipastos de varias poleas.
+- Calcula la **fuerza necesaria** para sostener la carga, la **ventaja mecánica** (P / F), cuánto sube la carga por cada metro de cuerda (o por vuelta de manivela) y la **tensión de cada cuerda**.
+- **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja o gira la manivela del torno. Las poleas giran con la cuerda.
+- Opcionalmente tiene en cuenta la masa de las poleas móviles.
+- Ejemplos: polea fija, polea móvil, polipasto de 4 poleas, polipasto potencial (3 poleas móviles), torno y torno diferencial.
+- Deshacer (Ctrl+Z), zoom, desplazamiento, guardado automático en el navegador y abrir/guardar en `.json`.
+
+## Fórmulas (poleas ideales)
+
+| Mecanismo | Fuerza |
+|---|---|
+| Polea fija | `F = P` |
+| Polea móvil | `F = P / 2` |
+| Polipasto con *n* tramos de cuerda sujetando el bloque móvil | `F = P / n` |
+| Polipasto potencial con *n* poleas móviles | `F = P / 2ⁿ` |
+| Torno (tambor *r*, manivela *R*) | `F = P · r / R` |
+| Torno diferencial (tambores *r₁* > *r₂*) | `F = P · (r₁ − r₂) / (2R)` |
+
+El programa no usa estas fórmulas directamente: resuelve el equilibrio a partir de la geometría real de las cuerdas (trabajo virtual), así que también funciona con cuerdas inclinadas y combinaciones arbitrarias.
+
+## Uso
+
+Abre `index.html` en cualquier navegador moderno.
