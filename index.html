@@ -24,7 +24,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:a
 .stage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);height:clamp(420px,78vh,820px);touch-action:none}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .stage canvas.dragging{cursor:grabbing}
-.stage.drawing canvas{cursor:crosshair}
+.stage.drawing canvas{cursor:crosshair}.stage.labeling canvas{cursor:text}
+.labed{position:absolute;display:none;transform:translate(-50%,-50%);padding:4px 8px;border:2px solid var(--out);border-radius:6px;background:var(--card);color:var(--ink);font-weight:600;text-align:center;line-height:1.2;min-width:120px}
 .tools{position:absolute;right:10px;top:10px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:calc(100% - 20px)}
 .tools button,.btn{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-weight:600}
 .tools button:hover,.btn:hover{border-color:var(--mute)}
@@ -69,8 +70,11 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
     <canvas id="cv" aria-label="Lienzo de poleas"></canvas>
     <div class="warn" id="warn"></div>
     <div class="toast" id="toast" role="status"></div>
+    <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar a mano (tecla D): un círculo crea una polea, un rectángulo una carga y un trazo abierto una cuerda">✎ Dibujar</button>
+      <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
+      <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda sobre el lienzo">T Tensiones</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
@@ -154,9 +158,11 @@ const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 let els=[],cables=[],nid=1,sel=null,pm=0,spd=100;
 let view={x:0,y:0,s:.5},W=0,H=0,dpr=1,dirty=true;
-const vecs=[];let noSel=false,hold=0,undoStack=[],drawMode=false,stroke=null,an=null;
+const vecs=[];let labels=[],labelMode=false,editing=null,showT=false;try{showT=localStorage.getItem('polipastos-tensiones')==='1'}catch(e){}
+let noSel=false,hold=0,undoStack=[],drawMode=false,stroke=null,an=null;
 const E=id=>els.find(e=>e.id===id);
 const nf=(n,d=0)=>n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const kgT=F=>'≈ '+(F/G).toLocaleString('es-ES',{maximumFractionDigits:F/G<100?2:1})+' kg';
 const probe=document.createElement('i');probe.hidden=true;document.body.appendChild(probe);const cssC=new Map();
 const css=v=>{if(!cssC.has(v)){probe.style.color=`var(${v})`;cssC.set(v,getComputedStyle(probe).color)}return cssC.get(v)};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{cssC.clear();dirty=true});
@@ -220,8 +226,9 @@ function lsolve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
     for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
   return M.map((r,i)=>r[n]/r[i])}
 function jac(B,D,rows){const eps=.5,L0=rows.map(clen),J=rows.map(()=>[]),Jq=[];
-  B.forEach((b,j)=>{moveB(b,eps);rows.forEach((c,i)=>J[i][j]=(clen(c)-L0[i])/eps);moveB(b,-eps)});
-  if(D){const e=D.t==='hand'?eps:.002;moveD(D,e);rows.forEach((c,i)=>Jq[i]=(clen(c)-L0[i])/e);moveD(D,-e)}
+  // derivadas centradas: más precisas que hacia un solo lado
+  B.forEach((b,j)=>{moveB(b,eps);const Lp=rows.map(clen);moveB(b,-2*eps);rows.forEach((c,i)=>J[i][j]=(Lp[i]-clen(c))/(2*eps));moveB(b,eps)});
+  if(D){const e=D.t==='hand'?eps:.002;moveD(D,e);const Lp=rows.map(clen);moveD(D,-2*e);rows.forEach((c,i)=>Jq[i]=(Lp[i]-clen(c))/(2*e));moveD(D,e)}
   return{J,Jq,L0}}
 function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0]:null,r={M,B,D,T:new Map()};
   if(M.ds.length>1){r.msg='Este mecanismo tiene más de una mano o torno: deja solo uno';return r}
@@ -293,8 +300,8 @@ function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang}}endSim();refresh()}
 
 /* ---------- edición ---------- */
-const save=()=>JSON.stringify({els,cables,nid,pm});
-function load(s){const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];nid=d.nid||1;pm=d.pm||0;sel=null;endSim();refresh()}
+const save=()=>JSON.stringify({els,cables,nid,pm,labels});
+function load(s){const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;pm=d.pm||0;sel=null;endSim();refresh()}
 function push(){undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
 function refresh(){dirty=true;an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
@@ -308,6 +315,7 @@ function addPiece(t){push();endSim();const c=centerW(),x=Math.round(c.x/10)*10;l
   sel={t:'el',id:e.id};refresh()}
 function delSel(){if(!sel)return;push();endSim();
   if(sel.t==='cable')cables=cables.filter(c=>c.id!==sel.id);
+  else if(sel.t==='label')labels=labels.filter(l=>l.id!==sel.id);
   else{const id=sel.id;els=els.filter(e=>e.id!==id);cables=cables.filter(c=>!c.n.some(n=>n.e===id))}
   els=els.filter(e=>(e.t!=='hand'&&e.t!=='anchor')||cables.some(c=>c.n.some(n=>n.e===e.id)));sel=null;refresh()}
 
@@ -379,7 +387,26 @@ function crank(e,on){const px=1/view.s,th=e.th||0,w=Math.max(e.r1*.22,14),hx=e.x
   const g=Math.max(16,w*1.1),gr=ctx.createRadialGradient(hx-g*.3,hy-g*.3,g*.1,hx,hy,g);gr.addColorStop(0,'#c47a4a');gr.addColorStop(1,'#7a3f1f');
   ctx.fillStyle=gr;ctx.beginPath();ctx.arc(hx,hy,g,0,TAU);ctx.fill();ctx.strokeStyle=css('--motor');ctx.lineWidth=Math.max(2*px,3);ctx.stroke();
   if(on){ctx.strokeStyle=css('--out');ctx.lineWidth=4*px;ctx.beginPath();ctx.arc(e.x,e.y,e.r1*1.12+8*px,0,TAU);ctx.stroke()}}
-function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('≈ '+nf(F/G,F/G<10?2:1)+' kg',x,y+16*px);ctx.restore()}
+// etiquetas de texto: tamaño fijo en pantalla
+function labelBox(l){const px=1/view.s;ctx.save();ctx.font=`600 ${15*px}px Barlow`;const w=ctx.measureText(l.text||' ').width+16*px;ctx.restore();const h=26*px;return{x:l.x-w/2,y:l.y-h/2,w,h}}
+function drawLabels(){const px=1/view.s;for(const l of labels){if(editing&&editing.l===l)continue;const b=labelBox(l),on=sel&&sel.t==='label'&&sel.id===l.id;
+    ctx.beginPath();ctx.roundRect(b.x,b.y,b.w,b.h,6*px);ctx.fillStyle=css('--card');ctx.fill();ctx.lineWidth=(on?2.5:1.2)*px;ctx.strokeStyle=on?css('--out'):css('--mute');ctx.stroke();
+    ctx.fillStyle=css('--ink');ctx.font=`600 ${15*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(l.text,l.x,l.y+px)}
+  if(editing){const q=toS(editing.l),ed=$('labEd');ed.style.left=q.x+'px';ed.style.top=q.y+'px'}}
+function editLabel(l,isNew){editing={l,isNew,old:l.text};const ed=$('labEd');ed.value=l.text;ed.style.display='block';dirty=true;draw();setTimeout(()=>{ed.focus();ed.select()},0)}
+function endEdit(ok){if(!editing)return;const{l,isNew,old}=editing,ed=$('labEd');editing=null;ed.style.display='none';
+  if(ok){l.text=ed.value.trim()}else l.text=old;if(!l.text){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}else if(!isNew&&ok&&l.text!==old)undoStack.push(JSON.stringify({...JSON.parse(save()),labels:labels.map(x=>x===l?{...x,text:old}:x)}));
+  refresh()}
+function setLabelMode(v){labelMode=v;$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
+// tensiones sobre cada tramo de cuerda
+function drawTensions(){if(!showT||!an)return;const px=1/view.s,col=css('--out'),placed=[];ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const c of cables){const T=an.Tall.get(c.id),p=path(c);if(T==null||!p)continue;const t='T = '+nf(T,T<10?1:0)+' N';
+    p.segs.forEach((S,k)=>{const L=Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y);if(L*view.s<70)return;const w=ctx.measureText(t).width+10*px,h=20*px;
+      // busca un punto del tramo donde la etiqueta no tape a otra
+      let x,y,ok=false;for(const f of k%2?[.62,.38,.78,.22,.5]:[.38,.62,.22,.78,.5]){x=S.p1.x+(S.p2.x-S.p1.x)*f;y=S.p1.y+(S.p2.y-S.p1.y)*f;
+        if(!placed.some(q=>Math.abs(q.x-x)<(q.w+w)/2+2*px&&Math.abs(q.y-y)<h+2*px)){ok=true;break}}if(!ok)return;placed.push({x,y,w});
+      ctx.fillStyle=css('--paper');ctx.globalAlpha=.92;ctx.beginPath();ctx.roundRect(x-w/2,y-10*px,w,20*px,4*px);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;ctx.stroke();ctx.fillStyle=col;ctx.fillText(t,x,y+px)})}}
+function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(kgT(F),x,y+16*px);ctx.restore()}
 function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.setTransform(dpr*s,0,0,dpr*s,dpr*view.x,dpr*view.y);
   const a=toW({x:0,y:0}),b=toW({x:W,y:H});
@@ -434,6 +461,7 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
     ctx.fillStyle=e.t==='hand'?red:mute;ctx.fillText(t,x,y)}
   for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,0)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
+  drawTensions();drawLabels();
   // trazo a mano
   if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();stroke.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
 
@@ -441,12 +469,12 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
 let tt=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
 function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').textContent=ans.length>1&&a.i>=0?` (mecanismo ${a.i+1} de ${ans.length})`:'';
   w.style.display=a.msg?'block':'none';w.textContent=a.msg||'';
-  $('outF').innerHTML=a.F!=null&&a.ok?nf(a.F,a.F<10?1:0)+' <small>N</small> <small class="kg">≈ '+nf(a.F/G,a.F/G<10?2:1)+' kg</small>':'—';
+  $('outF').innerHTML=a.F!=null&&a.ok?nf(a.F,a.F<10?1:0)+' <small>N</small> <small class="kg">'+kgT(a.F)+'</small>':'—';
   $('fW').textContent=a.Wsum!=null&&a.ok?nf(a.Wsum,0)+' N ('+nf(a.Wsum/G,1)+' kg)':'—';
   $('fVM').textContent=a.ok&&a.F>1e-9?nf(a.Wsum/a.F,2):'—';
   if(a.ok){const j=a.B.reduce((b,x,i)=>x.m>a.B[b].m?i:b,0),r=Math.abs(a.rise[j]);
     $('fRun').textContent=a.D.t==='hand'?'sube '+nf(r*100,1)+' cm por cada metro de cuerda':'sube '+nf(r*TAU,0)+' mm por vuelta de manivela'}else $('fRun').textContent='—';
-  $('hint').textContent=drawMode?'traza un círculo (polea), un rectángulo (carga) o una cuerda de un enganche a otro; si la terminas en el aire, ahí va la mano. Esc para salir.':'arrastra las piezas, arrastra la mano roja en cualquier dirección o gira la manivela del torno; Subir y Bajar animan el movimiento.';
+  $('hint').textContent=labelMode?'toca el lienzo donde quieras poner la etiqueta y escribe; Intro para terminar.':drawMode?'traza un círculo (polea), un rectángulo (carga) o una cuerda de un enganche a otro; si la terminas en el aire, ahí va la mano. Esc para salir.':'arrastra las piezas, arrastra la mano roja en cualquier dirección o gira la manivela del torno; Subir y Bajar animan el movimiento.';
   // tabla
   const tb=$('tb');tb.innerHTML='';
   cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
@@ -460,7 +488,11 @@ function field(lbl,val,min,max,stp,set){const d=document.createElement('div');d.
   r.oninput=()=>f(+r.value);n.onchange=()=>f(+n.value);r.onchange=()=>{pushed=false;refresh()};return d}
 function refreshLite(){dirty=true;an=null;sws.clear();analyzeAll();try{localStorage.setItem(KEY,save())}catch(e){}noSel=true;ui();noSel=false}
 function btn(t,cls,f){const b=document.createElement('button');b.className='btn '+(cls||'');b.textContent=t;b.onclick=f;return b}
-function selPanel(nm){const body=$('selBody');body.innerHTML='';const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
+function selPanel(nm){const body=$('selBody');body.innerHTML='';
+  if(sel&&sel.t==='label'){const l=labels.find(x=>x.id===sel.id);if(l){$('selEmpty').hidden=true;$('selName').textContent='Etiqueta';const r=document.createElement('div');r.className='row';
+    r.innerHTML='<label for="labTxt">Texto (arrástrala para moverla; doble clic para editarla en el lienzo)</label><input type="text" id="labTxt" maxlength="80" autocomplete="off" style="flex:1;width:auto;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">';
+    const i=r.querySelector('input');i.value=l.text;let pushed=false;i.oninput=()=>{if(!pushed){push();pushed=true}l.text=i.value;dirty=true};i.onchange=()=>{if(!l.text.trim()){delSel();return}refresh()};
+    r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}}const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
   $('selEmpty').hidden=!!(e||c);if(!e&&!c){$('selName').textContent='Selección';return}
   const g=document.createElement('div');g.className='grid2';g.style.marginTop='8px';
   if(c){$('selName').textContent='Cuerda '+(cables.indexOf(c)+1);const T=an&&an.Tall.get(c.id);const p=document.createElement('p');p.className='empty';p.textContent=T!=null?'Tensión: '+nf(T,0)+' N (igual en todos sus tramos).':'Tensión: —';body.appendChild(p);c.n.forEach((n,i)=>{if(n.k!=='wrap')return;const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.style.flex='1';t.style.fontSize='14px';
@@ -530,6 +562,7 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
 
 /* ---------- puntero ---------- */
 function hit(w){const tol=14/view.s;
+  for(const l of labels){const b=labelBox(l);if(w.x>b.x&&w.x<b.x+b.w&&w.y>b.y&&w.y<b.y+b.h)return{e:l,k:'label'}}
   for(const e of els)if(e.t==='hand'&&Math.hypot(w.x-e.x,w.y-e.y)<tol+12/view.s)return{e,k:'hand'};
   for(const e of els)if(e.t==='winch'&&Math.hypot(w.x-e.x-Math.cos(e.th||0)*e.R,w.y-e.y-Math.sin(e.th||0)*e.R)<tol+16)return{e,k:'crank'};
   for(const e of els)if(e.t==='anchor'&&Math.hypot(w.x-e.x,w.y-e.y)<tol+10)return{e,k:'el'};
@@ -543,9 +576,11 @@ function hit(w){const tol=14/view.s;
 let drag=null;
 cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const p={x:ev.offsetX,y:ev.offsetY},w=toW(p);
   if(drawMode){stroke=[w];return}
+  if(labelMode){ev.preventDefault();push();const l={t:'label',id:nid++,x:Math.round(w.x),y:Math.round(w.y),text:''};labels.push(l);sel={t:'label',id:l.id};setLabelMode(false);editLabel(l,true);return}
   const h=hit(w);
   if(!h){drag={t:'pan',p,v:{...view}};sel=null;cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='cable'){sel={t:'cable',id:h.c.id};ui();dirty=true;return}
+  if(h.k==='label'){if(sel&&sel.t==='label'&&sel.id===h.e.id&&ev.detail>1){ev.preventDefault();editLabel(h.e);return}sel={t:'label',id:h.e.id};push();drag={t:'move',g:[h.e],w,o:[{x:h.e.x,y:h.e.y}],moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   sel={t:'el',id:h.e.id};
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
   if(h.k==='crank'){drag={t:'turn',e:h.e,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}
@@ -588,14 +623,17 @@ const EX={
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:-1},{e:p.id,k:'wrap',s:1},{e:w.id,k:'drum',d:2,side:1}]})},
   dos(){EX.movil();for(const e of els)e.x-=200;const w=add({t:'winch',x:900,y:300,r1:80,r2:0,R:300,th:0}),l=add({t:'load',x:980,y:900,m:50});
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:1},{e:l.id,k:'hook'}]})}};
-function loadEx(k){if(!EX[k])return;push();els=[];cables=[];nid=1;sel=null;endSim();EX[k]();refresh();fit()}
+function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=null;endSim();EX[k]();refresh();fit()}
 
 /* ---------- controles ---------- */
-$('drawBtn').onclick=()=>{drawMode=!drawMode;$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
+$('labBtn').onclick=()=>setLabelMode(!labelMode);
+$('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!showT;$('tenBtn').setAttribute('aria-pressed',showT);try{localStorage.setItem('polipastos-tensiones',showT?'1':'0')}catch(e){}dirty=true};
+$('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
+$('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);drawMode=!drawMode;$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
 $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').onclick=fit;
 $('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');
 $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
-$('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];sel=null;endSim();refresh();toast('Lienzo vacío (Deshacer lo recupera)')};
+$('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[];sel=null;endSim();refresh();toast('Lienzo vacío (Deshacer lo recupera)')};
 $('home').onclick=goHome;
 $('spdR').value=spd;$('spdV').textContent=spd+' %';$('spdR').oninput=e=>{spd=+e.target.value;$('spdV').textContent=spd+' %'};
 $('pmN').value=pm;$('pmN').onchange=e=>{push();pm=Math.max(0,+e.target.value||0);endSim();refresh()};
@@ -604,7 +642,7 @@ $('saveBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createO
 $('openBtn').onclick=()=>$('openFile').click();
 $('openFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{push();load(t);fit();toast('Diseño abierto')}).catch(()=>toast('No se pudo abrir el fichero'));e.target.value=''};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;
-  if(e.key==='d'||e.key==='D'){$('drawBtn').click()}else if(e.key==='Escape'&&drawMode){$('drawBtn').click()}
+  if(e.key==='d'||e.key==='D'){$('drawBtn').click()}else if(e.key==='t'||e.key==='T'){setLabelMode(!labelMode)}else if(e.key==='Escape'&&(drawMode||labelMode)){if(drawMode)$('drawBtn').click();if(labelMode)setLabelMode(false)}
   else if(e.key==='Delete'||e.key==='Backspace'){if(sel){e.preventDefault();delSel()}}
   else if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}
   else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();hold=e.key==='ArrowUp'?1:-1}});
