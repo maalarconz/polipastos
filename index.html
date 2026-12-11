@@ -226,7 +226,7 @@ function jac(B,D,rows){const eps=.5,L0=rows.map(clen),J=rows.map(()=>[]),Jq=[];
 function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0]:null,r={M,B,D,T:new Map()};
   if(M.ds.length>1){r.msg='Este mecanismo tiene más de una mano o torno: deja solo uno';return r}
   if(!B.length){r.msg='Añade una carga o una polea móvil a este mecanismo';return r}
-  if(D&&D.t==='hand'&&!S){D.u=handDir(D.e);if(!D.u){r.msg='La mano no está unida a ninguna cuerda';return r}}
+  if(D&&D.t==='hand'){D.u=handDir(D.e)||D.u;if(!D.u){r.msg='La mano no está unida a ninguna cuerda';return r}}
   const all=M.cs.filter(c=>path(c)),{J,Jq}=jac(B,D,all),rows=[],Jy=[],Jd=[];
   all.forEach((c,i)=>{const q=Jq[i]||0;if(J[i].some(v=>Math.abs(v)>1e-6)||Math.abs(q)>1e-6){rows.push(c);Jy.push(J[i]);Jd.push(q)}});
   r.rows=rows;
@@ -275,9 +275,9 @@ function settle1(C,dt){if(!C||C.dead||C.still)return;const B=C.B.filter(b=>b.m>0
     moveBX(b,dx);if(!newtonY(C.B,C.rows,C.L0)||!bodyOK(b)||minSeg()<4){back();v=0}C.v.set(b.k,v);if(Math.abs(v)>2||Math.abs(g)>.5)moving=true}
   dirty=true;const t=performance.now();if(!C.uiT||t-C.uiT>150){C.uiT=t;an=null}if(!moving){C.still=true;an=null;ui();try{localStorage.setItem(KEY,save())}catch(e){}}}
 function bodyOK(b){return b.mem.every(m=>m.t==='pulley'?grpBottom(m)<FLOOR:m.y+20+boxH(m)<FLOOR)}
-function step(sim,dq){const B=sim.B,old=snap(),restore=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th}}};
+function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th}}};
   if(!sim.pre.size)rotTrack(sim);
-  moveD(sim.D,dq);const ok=newtonY(B,sim.rows,sim.L0);sim.still=false;
+  if(v){sim.D.e.x+=v.x;sim.D.e.y+=v.y}else{if(sim.D.t==='hand')sim.D.u=handDir(sim.D.e)||sim.D.u;moveD(sim.D,dq)}const ok=newtonY(B,sim.rows,sim.L0);sim.still=false;
   if(!ok||!bounds(sim)||minSeg()<4){restore();return false}
   sim.q+=dq;rotTrack(sim);dirty=true;return true}
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th}}endSim();refresh()}
@@ -377,7 +377,7 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
   // soportes
   ctx.strokeStyle=ink;ctx.lineCap='round';
   for(const e of els){ctx.lineWidth=Math.max(3*px,6);
-    if(e.t==='winch')winchStand(e)}
+}
   for(const g of grpAll())if(g[0].fixed)for(const c of stacks(g))if(c.t>0){rod(c.x,0,c.t);ctx.fillStyle='#4a5563';ctx.fillRect(c.x-Math.max(c.w*.5,8),0,Math.max(c.w,16),Math.min(c.t,Math.max(c.w*.6,10)))}
   // bloques móviles: placa, gancho y pesa
   const grp=new Map();for(const e of els)if(e.t==='pulley'){const k=(e.fixed?'f':'m')+e.grp;if(!grp.has(k))grp.set(k,[]);grp.get(k).push(e)}
@@ -403,7 +403,7 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
   for(const c of cables){const p=path(c);if(!p)continue;for(const q of p.g)if(q.k==='hook'&&q.e.t==='pulley'){const k=stackOf(q.e);if(!k||(!q.e.fixed&&q.y>k.b))continue;const y0=q.y<q.e.y?k.t:k.b;
     rod(k.x,y0,q.y);ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(2*px,4);ctx.beginPath();ctx.arc(k.x,q.y+(q.y<q.e.y?-6:6),7,0,TAU);ctx.stroke()}}
   for(const g of grpAll())for(const c of stacks(g))strap(c);
-  for(const e of els)if(e.t==='winch')crank(e,isSel(e));
+  for(const e of els)if(e.t==='winch'){winchStand(e);crank(e,isSel(e))}
   // anclajes y manos
   for(const e of els){if(e.t==='anchor'){ctx.fillStyle=ink;ctx.beginPath();ctx.moveTo(e.x-14,e.y);ctx.lineTo(e.x+14,e.y);ctx.lineTo(e.x,e.y+16);ctx.fill()}
     if(e.t==='hand'){const u=handDir(e),r=Math.max(10*px,14);ctx.fillStyle=red;ctx.beginPath();ctx.arc(e.x,e.y,r,0,TAU);ctx.fill();
@@ -430,7 +430,7 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   $('fVM').textContent=a.ok&&a.F>1e-9?nf(a.Wsum/a.F,2):'—';
   if(a.ok){const j=a.B.reduce((b,x,i)=>x.m>a.B[b].m?i:b,0),r=Math.abs(a.rise[j]);
     $('fRun').textContent=a.D.t==='hand'?'sube '+nf(r*100,1)+' cm por cada metro de cuerda':'sube '+nf(r*TAU,0)+' mm por vuelta de manivela'}else $('fRun').textContent='—';
-  $('hint').textContent=drawMode?'traza un círculo (polea), un rectángulo (carga) o una cuerda de un enganche a otro; si la terminas en el aire, ahí va la mano. Esc para salir.':'arrastra las piezas, tira de la mano roja o gira la manivela del torno; Subir y Bajar animan el movimiento.';
+  $('hint').textContent=drawMode?'traza un círculo (polea), un rectángulo (carga) o una cuerda de un enganche a otro; si la terminas en el aire, ahí va la mano. Esc para salir.':'arrastra las piezas, arrastra la mano roja en cualquier dirección o gira la manivela del torno; Subir y Bajar animan el movimiento.';
   // tabla
   const tb=$('tb');tb.innerHTML='';
   cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
@@ -517,7 +517,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(!h){drag={t:'pan',p,v:{...view}};sel=null;cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='cable'){sel={t:'cable',id:h.c.id};ui();dirty=true;return}
   sel={t:'el',id:h.e.id};
-  if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
+  if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
   if(h.k==='crank'){drag={t:'turn',e:h.e,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}
   push();endSim();const g=h.e.t==='pulley'&&!ev.shiftKey?els.filter(x=>x.t==='pulley'&&x.grp===h.e.grp):[h.e];
   drag={t:'move',g,w,o:g.map(e=>({x:e.x,y:e.y})),moved:false};cv.classList.add('dragging');ui();dirty=true});
@@ -525,7 +525,8 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
   if(stroke){stroke.push(w);dirty=true;return}if(!drag)return;
   if(drag.t==='pan'){view.x=drag.v.x+p.x-drag.p.x;view.y=drag.v.y+p.y-drag.p.y;dirty=true}
   else if(drag.t==='move'){const dx=w.x-drag.w.x,dy=w.y-drag.w.y;drag.g.forEach((e,i)=>{e.x=Math.round((drag.o[i].x+dx)/5)*5;e.y=e.t==='anchor'?0:Math.round((drag.o[i].y+dy)/5)*5});drag.moved=true;an=null;dirty=true}
-  else if(drag.t==='hand'){const S=startSim(drag.M);if(!S)return;const u=S.D.u,d=(w.x-drag.last.x)*u.x+(w.y-drag.last.y)*u.y;const n=Math.ceil(Math.abs(d)/20)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;drag.last=w;an=null}
+  else if(drag.t==='hand'){const S=startSim(drag.M);if(!S)return;const h=S.D.e,tx=w.x+drag.off.x,ty=w.y+drag.off.y;// la mano sigue al puntero en cualquier dirección
+    const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i}))break;an=null}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
 const up=()=>{if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){if(drag.t==='move'&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};

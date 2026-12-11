@@ -11,7 +11,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - Las cuerdas empiezan y terminan en un punto de enganche: el techo, una carga, el gancho de una polea (pulsa cerca de su centro) o el tambor de un torno. Si terminas el trazo en el aire, allí se pone la **mano** que tira. Al pasar alrededor de una polea, el lado por el que la rodeas decide por dónde va la cuerda.
 - Añade poleas fijas y móviles, cargas, **tornos** y **tornos diferenciales** desde el panel. Varias poleas pueden formar un mismo **bloque** («+ Polea en el mismo bloque»), como en los polipastos de varias poleas.
 - Calcula la **fuerza necesaria** para sostener la carga, la **ventaja mecánica** (P / F), cuánto sube la carga por cada metro de cuerda (o por vuelta de manivela) y la **tensión de cada cuerda**.
-- **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja o gira la manivela del torno. Las poleas giran con la cuerda.
+- **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja en cualquier dirección o gira la manivela del torno. Las poleas giran con la cuerda.
 - Cada carga muestra su **vector peso** `P = m · g` en newtons.
 - La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa.
 - Puede haber **varios mecanismos independientes** en el mismo lienzo, cada uno con su mano o su torno: se mueven por separado y el panel muestra el de la pieza seleccionada (o el último que has movido).
