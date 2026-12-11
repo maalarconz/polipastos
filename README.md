@@ -4,7 +4,8 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 
 ## Qué hace
 
-- Poleas con aspecto de libro de texto: disco con garganta, horquilla metálica y varilla al techo (fijas) o a la caja de carga (móviles); las poleas móviles de un mismo bloque comparten la carga.
+- Poleas con aspecto de libro de texto: disco con garganta, horquilla metálica y varilla al techo (fijas) o a la caja de carga (móviles); las poleas móviles de un mismo bloque comparten la carga. Las poleas de un bloque pueden ir **una al lado de otra o una encima de otra** (botones «+ Al lado», «+ Debajo», «+ Encima»; con Mayús se arrastra una sola polea del bloque).
+- Tornos con bastidor metálico anclado al techo o al suelo, tambor (o dos tambores en el diferencial) y manivela con empuñadura.
 - El panel de la derecha tiene su propio desplazamiento, así que el lienzo no se mueve al bajar por los controles.
 - Dibuja a mano con el modo **✎ Dibujar** (tecla D): un círculo se convierte en una **polea** (fija si está cerca del techo, móvil si está más abajo), un rectángulo en una **carga**, y un trazo abierto en una **cuerda**.
 - Las cuerdas empiezan y terminan en un punto de enganche: el techo, una carga, el gancho de una polea (pulsa cerca de su centro) o el tambor de un torno. Si terminas el trazo en el aire, allí se pone la **mano** que tira. Al pasar alrededor de una polea, el lado por el que la rodeas decide por dónde va la cuerda.
@@ -15,7 +16,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa.
 - Puede haber **varios mecanismos independientes** en el mismo lienzo, cada uno con su mano o su torno: se mueven por separado y el panel muestra el de la pieza seleccionada (o el último que has movido).
 - Opcionalmente tiene en cuenta la masa de las poleas móviles.
-- Ejemplos: polea fija, polea móvil, polipasto de 4 poleas, polipasto potencial (3 poleas móviles), torno, torno diferencial y dos mecanismos a la vez.
+- Ejemplos: polea fija, polea móvil, polipasto de 4 poleas, polipasto con poleas en vertical, polipasto potencial (3 poleas móviles), torno, torno diferencial y dos mecanismos a la vez.
 - Deshacer (Ctrl+Z), zoom, desplazamiento, guardado automático en el navegador y abrir/guardar en `.json`.
 
 ## Fórmulas (poleas ideales)
