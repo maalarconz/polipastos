@@ -74,7 +74,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar a mano (tecla D): un círculo crea una polea, un rectángulo una carga y un trazo abierto una cuerda">✎ Dibujar</button>
       <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
-      <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda sobre el lienzo">T Tensiones</button>
+      <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda y la fuerza en el soporte de cada polea">T Tensiones</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
@@ -99,8 +99,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn o" id="up" title="Mantén pulsado para tirar de la cuerda o girar el torno (tecla ↑)">▲ Subir</button>
         <button class="btn" id="down" title="Mantén pulsado para soltar cuerda (tecla ↓)">▼ Bajar</button>
       </div>
-      <div class="row"><label for="spdR">Velocidad de la animación: <b id="spdV"></b></label>
-        <input type="range" id="spdR" min="10" max="300" step="10"><button class="btn" id="home" title="Devolver la carga a la posición de partida">Volver al inicio</button></div>
+      <div class="row"><button class="btn" id="home" style="flex:1" title="Devolver la carga a la posición de partida">Volver al inicio</button></div>
       <div class="row"><label for="pmN">Masa de cada polea móvil (kg; 0 = poleas ideales)</label>
         <input type="number" id="pmN" min="0" max="100" step="0.5"></div>
     </div>
@@ -156,7 +155,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 const G=9.81,TAU=Math.PI*2,FLOOR=1500,KEY='polipastos-v1';
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
-let els=[],cables=[],nid=1,sel=null,pm=0,spd=100;
+let els=[],cables=[],nid=1,sel=null,pm=0,spd=100;// spd: velocidad fija de Subir/Bajar
 let view={x:0,y:0,s:.5},W=0,H=0,dpr=1,dirty=true;
 const vecs=[];let labels=[],labelMode=false,editing=null,showT=false;try{showT=localStorage.getItem('polipastos-tensiones')==='1'}catch(e){}
 let noSel=false,hold=0,undoStack=[],drawMode=false,stroke=null,an=null;
@@ -406,6 +405,22 @@ function drawTensions(){if(!showT||!an)return;const px=1/view.s,col=css('--out')
       let x,y,ok=false;for(const f of k%2?[.62,.38,.78,.22,.5]:[.38,.62,.22,.78,.5]){x=S.p1.x+(S.p2.x-S.p1.x)*f;y=S.p1.y+(S.p2.y-S.p1.y)*f;
         if(!placed.some(q=>Math.abs(q.x-x)<(q.w+w)/2+2*px&&Math.abs(q.y-y)<h+2*px)){ok=true;break}}if(!ok)return;placed.push({x,y,w});
       ctx.fillStyle=css('--paper');ctx.globalAlpha=.92;ctx.beginPath();ctx.roundRect(x-w/2,y-10*px,w,20*px,4*px);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;ctx.stroke();ctx.fillStyle=col;ctx.fillText(t,x,y+px)})}}
+// fuerza en el soporte de cada columna de poleas: suma vectorial de lo que tiran las cuerdas sobre sus poleas y del peso de las poleas
+function supports(){const T=an?an.Tall:new Map(),f=new Map(),add=(e,x,y)=>{const v=f.get(e)||{x:0,y:0};v.x+=x;v.y+=y;f.set(e,v)},u=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1;return[dx/L,dy/L]};
+  for(const c of cables){const t=T.get(c.id),p=path(c);if(t==null||!p)continue;
+    p.g.forEach((q,i)=>{if(q.e.t!=='pulley')return;
+      // en un bloque móvil, una cuerda atada a su gancho de abajo cuelga de la varilla: no la cuenta como apoyo
+      if(q.k==='hook'&&!q.e.fixed&&q.y>q.e.y)return;
+      if(i>0){const S=p.segs[i-1],[a,b]=u(S.p2,S.p1);add(q.e,t*a,t*b)}
+      if(i<p.segs.length){const S=p.segs[i],[a,b]=u(S.p1,S.p2);add(q.e,t*a,t*b)}})}
+  const out=[];for(const g of grpAll())for(const c of stacks(g)){let x=0,y=0;for(const e of c.mem){const v=f.get(e);if(v){x+=v.x;y+=v.y}y+=pm*G}
+    // fijas: el soporte aguanta cuerdas + peso de las poleas; móviles: la varilla transmite lo que sostienen las cuerdas menos ese peso
+    out.push({c,F:Math.hypot(x,y)})}return out}
+function drawSupports(){if(!showT||!an)return;const px=1/view.s,col='#5d6a79';ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const{c,F}of supports()){if(F<.5)continue;const fixed=c.mem[0].fixed,t='Soporte: '+nf(F,F<10?1:0)+' N',w=ctx.measureText(t).width+10*px,h=20*px;
+    let p;if(fixed)p=c.t>60*px?c.F.W({x:c.x,y:c.t/2}):c.F.W({x:c.x+c.w/2+w/2+6*px,y:c.t+10*px});
+    else{const B=grpBox(c.mem.length?grpOf(c.mem[0]):[]);p=B.m>0?c.F.W({x:c.x,y:(c.b+B.top)/2}):c.F.W({x:c.x+c.w/2+w/2+6*px,y:c.b})}
+    ctx.fillStyle=css('--paper');ctx.globalAlpha=.95;ctx.beginPath();ctx.roundRect(p.x-w/2,p.y-h/2,w,h,4*px);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;ctx.stroke();ctx.fillStyle=col;ctx.fillText(t,p.x,p.y+px)}}
 function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(kgT(F),x,y+16*px);ctx.restore()}
 function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.setTransform(dpr*s,0,0,dpr*s,dpr*view.x,dpr*view.y);
@@ -461,7 +476,7 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
     ctx.fillStyle=e.t==='hand'?red:mute;ctx.fillText(t,x,y)}
   for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,0)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
-  drawTensions();drawLabels();
+  drawTensions();drawSupports();drawLabels();
   // trazo a mano
   if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();stroke.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
 
@@ -512,6 +527,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     g.appendChild(btn('+ Debajo (mismo bloque)','',addIn(0,col.y1-e.y+col.rb+r2+25,r2)));
     if(col.y0-col.rt-r2-25-r2*1.3>40)g.appendChild(btn('+ Encima (mismo bloque)','',addIn(0,col.y0-e.y-col.rt-r2-25,r2)));
     if(els.some(x=>x!==e&&x.t==='pulley'&&x.grp===e.grp))g.appendChild(btn('Separar del bloque','',()=>{push();endSim();e.grp=e.id;refresh()}))}
+  if(e.t==='pulley'&&an&&an.Tall.size){const sp=supports().find(q=>q.c.mem.includes(e));if(sp){const p=document.createElement('p');p.className='empty';p.style.marginTop='8px';p.textContent='Fuerza en '+(e.fixed?'el soporte':'la varilla')+(sp.c.mem.length>1?' (de toda la columna)':'')+': '+nf(sp.F,0)+' N';body.appendChild(p)}}
   if(e.t==='pulley'&&grpOf(e).length>1){const p=document.createElement('p');p.className='empty';p.style.marginTop='8px';p.textContent='Arrastra para mover todo el bloque; con Mayús pulsada mueves solo esta polea.';body.appendChild(p)}
   if(e.t==='load')body.appendChild(field('Masa (kg)',e.m||0,1,500,1,v=>e.m=v));
   if(e.t==='winch'){body.appendChild(field(e.r2>0?'Radio del tambor grande r₁ (mm)':'Radio del tambor r (mm)',e.r1,20,400,5,v=>e.r1=v));
@@ -635,7 +651,6 @@ $('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('a
 $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
 $('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[];sel=null;endSim();refresh();toast('Lienzo vacío (Deshacer lo recupera)')};
 $('home').onclick=goHome;
-$('spdR').value=spd;$('spdV').textContent=spd+' %';$('spdR').oninput=e=>{spd=+e.target.value;$('spdV').textContent=spd+' %'};
 $('pmN').value=pm;$('pmN').onchange=e=>{push();pm=Math.max(0,+e.target.value||0);endSim();refresh()};
 for(const [id,d] of[['up',1],['down',-1]]){const b=$(id);b.addEventListener('pointerdown',()=>{hold=d});for(const t of['pointerup','pointerleave','pointercancel'])b.addEventListener(t,()=>{hold=0})}
 $('saveBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([save()],{type:'application/json'}));a.download='polipasto.json';a.click()};

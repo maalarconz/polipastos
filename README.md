@@ -16,7 +16,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa. Un bloque de varias poleas que no queda sostenido por igual se **inclina** hasta que su centro de gravedad queda bajo el punto que lo sujeta.
 - Debajo de cada fuerza F se muestra su equivalente en kg.
 - **Aa Etiqueta** (tecla T): añade etiquetas de texto en el lienzo que se pueden mover, editar (doble clic) y borrar, y se guardan con el diseño.
-- **T Tensiones**: muestra la tensión de cada cuerda sobre sus tramos.
+- **T Tensiones**: muestra la tensión de cada cuerda sobre sus tramos y la fuerza que soporta el soporte de cada polea fija y la varilla de cada polea móvil.
 - Puede haber **varios mecanismos independientes** en el mismo lienzo, cada uno con su mano o su torno: se mueven por separado y el panel muestra el de la pieza seleccionada (o el último que has movido).
 - Opcionalmente tiene en cuenta la masa de las poleas móviles.
 - Ejemplos: polea fija, polea móvil, polipasto de 4 poleas, polipasto con poleas en vertical, polipasto potencial (3 poleas móviles), torno, torno diferencial y dos mecanismos a la vez.
