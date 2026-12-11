@@ -9,6 +9,8 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - Añade poleas fijas y móviles, cargas, **tornos** y **tornos diferenciales** desde el panel. Varias poleas pueden formar un mismo **bloque** («+ Polea en el mismo bloque»), como en los polipastos de varias poleas.
 - Calcula la **fuerza necesaria** para sostener la carga, la **ventaja mecánica** (P / F), cuánto sube la carga por cada metro de cuerda (o por vuelta de manivela) y la **tensión de cada cuerda**.
 - **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja o gira la manivela del torno. Las poleas giran con la cuerda.
+- Cada carga muestra su **vector peso** `P = m · g` en newtons.
+- La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa.
 - Opcionalmente tiene en cuenta la masa de las poleas móviles.
 - Ejemplos: polea fija, polea móvil, polipasto de 4 poleas, polipasto potencial (3 poleas móviles), torno y torno diferencial.
 - Deshacer (Ctrl+Z), zoom, desplazamiento, guardado automático en el navegador y abrir/guardar en `.json`.
