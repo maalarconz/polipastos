@@ -411,6 +411,9 @@ function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc
   V(g.x,g.y,r.N.x*D(f.N),r.N.y*D(f.N),cN,4,false,'N','',f.N);
   const C=r.C;if(f.Fr>.01)V(C.x+r.N.x*4*px+r.u.x*f.Frd*r.bw/2,C.y+r.N.y*4*px+r.u.y*f.Frd*r.bw/2,r.u.x*f.Frd*D(f.Fr),r.u.y*f.Frd*D(f.Fr),cR,4,false,'F','R',f.Fr);
   const roped=cables.some(c=>c.n.some(n=>n.e===e.id));
+  if(roped){for(const c of cables){const i=c.n.findIndex(n=>n.e===e.id);if(i!==0&&i!==c.n.length-1)continue;const p=path(c);if(!p)continue;
+      const h=i===0?p.g[0]:p.g[p.g.length-1],q=i===0?p.segs[0].p2:p.segs[p.segs.length-1].p1,L=Math.hypot(q.x-h.x,q.y-h.y)||1,T=an&&an.Tall?an.Tall.get(c.id):null,F=T!=null?Math.abs(T):f.F;
+      if(F>.01)V(h.x,h.y,(q.x-h.x)/L*D(F),(q.y-h.y)/L*D(F),red,5,false,'F','',F)}}
   if(f.F>.01&&!roped){const fo={x:g.x+r.u.x*f.Fd*(r.bw/2+4),y:g.y+r.u.y*f.Fd*(r.bw/2+4)};V(fo.x,fo.y,r.u.x*f.Fd*D(f.F),r.u.y*f.Fd*D(f.F),red,5,false,'F','',f.F)}
   // etiquetas en la punta de cada flecha, hacia fuera
   for(const t of tip){if(t.m==='F'&&!t.sub){const x=t.x+r.N.x*40*px,y=t.y+r.N.y*40*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');kgL(x-28*px,y+2*px,t.val);continue}if(t.sub==='R'){const x=t.x-t.ux*D(f.Fr)/2-r.N.x*20*px,y=t.y-t.uy*D(f.Fr)/2-r.N.y*20*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');continue}const al=Math.abs(t.ux)<.35?'center':t.ux>0?'left':'right',x=t.x+t.ux*12*px,y=t.y+t.uy*16*px+(al==='center'?0:t.uy*4*px);vlab(x,y,t.m,t.sub,t.val,t.col,al);
