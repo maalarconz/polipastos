@@ -70,6 +70,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
     <canvas id="cv" aria-label="Lienzo de poleas"></canvas>
     <div class="warn" id="warn"></div>
     <div class="toast" id="toast" role="status"></div>
+    <input type="number" step="any" class="labed" id="valEd" aria-label="Nuevo valor" style="min-width:90px;width:110px">
     <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar a mano (tecla D): un círculo crea una polea, un rectángulo una carga y un trazo abierto una cuerda">✎ Dibujar</button>
@@ -427,7 +428,7 @@ function arrowW(x,y,dx,dy,col,w,dash){const px=1/view.s,L=Math.hypot(dx,dy);if(L
 function vlab(x,y,m,sub,val,col,al){const px=1/view.s;ctx.textBaseline='middle';ctx.font=`600 ${15*px}px Barlow`;const t1=m,w1=ctx.measureText(t1).width;ctx.font=`600 ${11*px}px Barlow`;const w2=sub?ctx.measureText(sub).width+1*px:0;
   ctx.font=`600 ${14*px}px Barlow`;const t3=' = '+nf(val,val<10?1:0)+' N',w3=ctx.measureText(t3).width,W=w1+w2+w3,x0=al==='right'?x-W:al==='center'?x-W/2:x;
   ctx.fillStyle=css('--paper');ctx.globalAlpha=.88;ctx.fillRect(x0-4*px,y-11*px,W+8*px,22*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.textAlign='left';
-  ctx.font=`600 ${15*px}px Barlow`;ctx.fillText(t1,x0,y);if(sub){ctx.font=`600 ${11*px}px Barlow`;ctx.fillText(sub,x0+w1+px,y+5*px)}ctx.font=`600 ${14*px}px Barlow`;ctx.fillText(t3,x0+w1+w2,y)}
+  ctx.font=`600 ${15*px}px Barlow`;ctx.fillText(t1,x0,y);if(sub){ctx.font=`600 ${11*px}px Barlow`;ctx.fillText(sub,x0+w1+px,y+5*px)}ctx.font=`600 ${14*px}px Barlow`;ctx.fillText(t3,x0+w1+w2,y);return{x:x0-4*px,y:y-11*px,w:W+8*px,h:22*px}}
 function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc=css('--weight'),red=css('--motor'),mute=css('--mute'),cN='#2f6fd1',cR='#d9822b';
   // cuña
   const gr=ctx.createLinearGradient(r.R.x,r.T.y,r.V.x,FLOOR);gr.addColorStop(0,'#dfe6ee');gr.addColorStop(1,'#b9c5d2');ctx.fillStyle=gr;ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(2*px,3);ctx.lineJoin='round';
@@ -438,8 +439,9 @@ function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc
   const q=Math.min(30,e.S*.06);ctx.strokeStyle='#5d6a79';ctx.lineWidth=1.5*px;ctx.strokeRect(r.s>0?r.R.x:r.R.x-q,FLOOR-q,q,q);
   const ar=Math.min(160,e.S*.14),a0=r.s>0?Math.PI:0;ctx.strokeStyle=red;ctx.lineWidth=2.5*px;ctx.beginPath();ctx.arc(r.V.x,r.V.y,ar,r.s>0?Math.PI:-r.a,r.s>0?Math.PI+r.a:0);ctx.stroke();
   ctx.fillStyle=red;ctx.font=`600 ${15*px}px Barlow`;ctx.textAlign=r.s>0?'right':'left';ctx.textBaseline='middle';const am=a0+(r.s>0?r.a/2:-r.a/2);
-  ctx.fillText('α = '+nf(e.a,e.a%1?1:0)+'°',r.V.x+Math.cos(am)*(ar+14*px)*1.15-(r.s>0?4*px:-4*px),r.V.y+Math.sin(am)*(ar+14*px)*1.15-6*px);
-  ctx.fillStyle=mute;ctx.font=`600 ${14*px}px Barlow`;ctx.textAlign='center';const mq={x:r.V.x+r.u.x*e.S*.8-r.N.x*24*px,y:r.V.y+r.u.y*e.S*.8-r.N.y*24*px};ctx.save();ctx.translate(mq.x,mq.y);ctx.rotate(Math.atan2(r.N.x,-r.N.y));ctx.fillText('μ = '+nf(e.mu,2),0,0);ctx.restore();
+  {const ta='α = '+nf(e.a,e.a%1?1:0)+'°',ax=r.V.x+Math.cos(am)*(ar+14*px)*1.15-(r.s>0?4*px:-4*px),ay=r.V.y+Math.sin(am)*(ar+14*px)*1.15-6*px,tw=ctx.measureText(ta).width;ctx.fillText(ta,ax,ay);
+    hotAdd({x:r.s>0?ax-tw:ax,y:ay-10*px,w:tw,h:20*px},e.a,v=>{e.a=Math.max(1,Math.min(90,v))})}
+  ctx.fillStyle=mute;ctx.font=`600 ${14*px}px Barlow`;ctx.textAlign='center';const mq={x:r.V.x+r.u.x*e.S*.8-r.N.x*24*px,y:r.V.y+r.u.y*e.S*.8-r.N.y*24*px};ctx.save();ctx.translate(mq.x,mq.y);ctx.rotate(Math.atan2(r.N.x,-r.N.y));ctx.fillText('μ = '+nf(e.mu,2),0,0);ctx.restore();hotAdd({x:mq.x-30*px,y:mq.y-14*px,w:60*px,h:28*px},e.mu,v=>{e.mu=Math.max(0,v)},2);
   // carga (girada con la rampa)
   const ang=Math.atan2(r.N.x,-r.N.y);ctx.save();ctx.translate(r.G.x,r.G.y);ctx.rotate(ang);crate(-r.bw/2,-r.bh/2,r.bw,r.bh,e.m||0);
   if(sel_){ctx.strokeStyle=out;ctx.lineWidth=4*px;ctx.strokeRect(-r.bw/2-6*px,-r.bh/2-6*px,r.bw+12*px,r.bh+12*px)}ctx.restore();
@@ -459,7 +461,7 @@ function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc
       if(F>.01)V(h.x,h.y,(q.x-h.x)/L*D(F),(q.y-h.y)/L*D(F),red,5,false,'F','',F)}}
   if(f.F>.01&&!roped){const fo={x:g.x+r.u.x*f.Fd*(r.bw/2+4),y:g.y+r.u.y*f.Fd*(r.bw/2+4)};V(fo.x,fo.y,r.u.x*f.Fd*D(f.F),r.u.y*f.Fd*D(f.F),red,5,false,'F','',f.F)}
   // etiquetas en la punta de cada flecha, hacia fuera
-  for(const t of tip){if(t.m==='F'&&!t.sub){const x=t.x+r.N.x*40*px,y=t.y+r.N.y*40*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');kgL(x-28*px,y+2*px,t.val);continue}if(t.sub==='R'){const x=t.x-t.ux*D(f.Fr)/2-r.N.x*20*px,y=t.y-t.uy*D(f.Fr)/2-r.N.y*20*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');continue}const al=Math.abs(t.ux)<.35?'center':t.ux>0?'left':'right',x=t.x+t.ux*12*px,y=t.y+t.uy*16*px+(al==='center'?0:t.uy*4*px);vlab(x,y,t.m,t.sub,t.val,t.col,al);
+  for(const t of tip){if(t.m==='F'&&!t.sub){const x=t.x+r.N.x*40*px,y=t.y+r.N.y*40*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');kgL(x-28*px,y+2*px,t.val);continue}if(t.sub==='R'){const x=t.x-t.ux*D(f.Fr)/2-r.N.x*20*px,y=t.y-t.uy*D(f.Fr)/2-r.N.y*20*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');continue}const al=Math.abs(t.ux)<.35?'center':t.ux>0?'left':'right',x=t.x+t.ux*12*px,y=t.y+t.uy*16*px+(al==='center'?0:t.uy*4*px);const rr=vlab(x,y,t.m,t.sub,t.val,t.col,al);if(t.m==='P'&&!t.sub)hotAdd(rr,t.val,v=>{e.m=Math.max(.1,v/G)});
     if(t.m==='F'&&!t.sub)kgL(al==='right'?x-60*px:al==='center'?x-30*px:x,y+4*px,t.val)}}
 function inRamp(e,w){const r=ramp(e),tri=[r.V,r.T,r.R],sg=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);const d1=sg(tri[0],tri[1],w),d2=sg(tri[1],tri[2],w),d3=sg(tri[2],tri[0],w);
   return!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))}
@@ -502,6 +504,15 @@ function levState(e){const R=levRole(e);if(R.role==='drv')return{...levSolve(e,l
 // género (con una fuerza y una resistencia)
 function levClass(e){const F=e.f.filter(f=>f.kind==='F'),R=e.f.filter(f=>f.kind==='R');if(F.length!==1||R.length!==1)return null;const a=levFs(e),f=F[0].s,r=R[0].s,btw=(x,y,z)=>(x-y)*(z-y)<0;
   return btw(f,a,r)?1:btw(a,r,f)?2:btw(a,f,r)?3:null}
+// valores del dibujo que se pueden editar con un clic
+const hot=[];let vEdit=null;
+function hotAdd(r,val,set,dec=0){if(r)hot.push({...r,val,set,dec})}
+function openVal(hz){vEdit=hz;const ed=$('valEd'),q=toS({x:hz.x+hz.w/2,y:hz.y+hz.h/2});ed.style.left=q.x+'px';ed.style.top=q.y+'px';ed.value=+hz.val.toFixed(hz.dec);ed.style.display='block';setTimeout(()=>{ed.focus();ed.select()},0)}
+function closeVal(ok){if(!vEdit)return;const hz=vEdit,ed=$('valEd'),v=parseFloat(ed.value.replace(',','.'));vEdit=null;ed.style.display='none';if(ok&&isFinite(v)){push();endSim();hz.set(v);refresh()}}
+// cambia el brazo de una fuerza moviéndola por la palanca (mismo lado del fulcro)
+function levSetArm(e,i,dm){const f=e.f[i],k0=levSolve(e,0).out[i].k,want=dm*1000;let best=null;
+  for(let j=0;j<=1000;j++){const s=j/1000,p=levPt(e,s),a=f.dir*Math.PI/180,k=(p.x-e.x)*Math.sin(a)-(p.y-e.y)*Math.cos(a);if(k0&&Math.sign(k)!==Math.sign(k0))continue;const err=Math.abs(Math.abs(k)-want);if(!best||err<best.err)best={s,err}}
+  if(best&&best.err<5)f.s=best.s;else toast('Ese brazo no cabe en la palanca')}
 function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p)),S=levState(e),red=css('--motor'),wc=css('--weight'),mute=css('--mute'),out=css('--out');
   // fulcro: soporte triangular (con pilar hasta el suelo si queda alto)
   const h=Math.max(110,th*4),bw=h*.95,yb=e.y+h;if(yb<FLOOR-4)rod(e.x,yb,FLOOR);
@@ -515,7 +526,7 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
   // grados de cada codo
   for(let i=1;i<W.length-1;i++){const P=W[i],a0=Math.atan2(W[i-1].y-P.y,W[i-1].x-P.x),a1=Math.atan2(W[i+1].y-P.y,W[i+1].x-P.x);let d=a1-a0;d=mod(d+Math.PI)-Math.PI;const r=th*.5+30*px;
     ctx.strokeStyle=css('--out');ctx.lineWidth=2*px;ctx.beginPath();ctx.arc(P.x,P.y,r,a0,a0+d,d<0);ctx.stroke();const am=a0+d/2,lx=P.x+Math.cos(am)*(r+18*px),ly=P.y+Math.sin(am)*(r+18*px);
-    ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const t=nf(levAng(e,i),0)+'°',tw=ctx.measureText(t).width+8*px;ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(lx-tw/2,ly-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=css('--out');ctx.fillText(t,lx,ly)}
+    ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const t=nf(levAng(e,i),0)+'°',tw=ctx.measureText(t).width+8*px;ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(lx-tw/2,ly-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=css('--out');ctx.fillText(t,lx,ly);const ci=i;hotAdd({x:lx-tw/2,y:ly-9*px,w:tw,h:18*px},levAng(e,i),v=>levSetAng(e,ci,Math.max(5,Math.min(180,v))))}
   if(on){ctx.fillStyle=out;for(const p of W){ctx.beginPath();ctx.arc(p.x,p.y,8*px,0,TAU);ctx.fill()}}
   // fuerzas, resistencias y brazos
   const vmax=Math.max(1,...S.out.map(o=>Math.abs(o.v)||0)),K=Math.max(160,Math.min(320,levLens(e).at(-1)*.3))/vmax;let nF=0,nR=0;
@@ -529,11 +540,11 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
     ctx.save();ctx.strokeStyle=col;ctx.globalAlpha*=.6;ctx.lineWidth=1.5*px;ctx.setLineDash([6*px,5*px]);ctx.beginPath();ctx.moveTo(o.p.x,o.p.y);ctx.lineTo(ft.x,ft.y);ctx.stroke();ctx.setLineDash([]);
     if(arm>20){ctx.lineWidth=1.5*px;ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(Bq.x,Bq.y);const tk=7*px;for(const q of[A,Bq]){ctx.moveTo(q.x-nx*tk,q.y-ny*tk);ctx.lineTo(q.x+nx*tk,q.y+ny*tk)}ctx.stroke()}ctx.restore();
     if(arm>60){const mx=(A.x+Bq.x)/2,my=(A.y+Bq.y)/2;ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tx='d = '+nf(arm/1000,2)+' m',tw=ctx.measureText(tx).width+8*px;
-      ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=o.off?.35:1;ctx.fillStyle=col;ctx.fillText(tx,mx,my)}
+      ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,mx,my);const fi=e.f.indexOf(o.f);hotAdd({x:mx-tw/2,y:my-9*px,w:tw,h:18*px},arm/1000,v=>levSetArm(e,fi,Math.max(0,v)),2)}
     if(L>1){arrowW(o.p.x,o.p.y,u.x*L,u.y*L,col,isF?5:4)}
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(o.p.x,o.p.y,7*px,0,TAU);ctx.fill();
     const lx=o.p.x+u.x*(L+16*px),ly=o.p.y+u.y*(L+16*px),al=Math.abs(u.x)<.35?'center':u.x>0?'left':'right';
-    vlab(lx,ly+(Math.abs(u.x)<.35?u.y*6*px:0),name.slice(0,1),name.slice(1),Math.abs(v),col,al);if(isF&&!o.off)kgL(al==='right'?lx-60*px:al==='center'?lx-30*px:lx,ly+4*px,Math.abs(v));
+    const rr=vlab(lx,ly+(Math.abs(u.x)<.35?u.y*6*px:0),name.slice(0,1),name.slice(1),Math.abs(v),col,al);if(o!==S.auto){const ff=o.f;hotAdd(rr,Math.abs(v),x=>{ff.v=Math.max(0,x)})}if(isF&&!o.off)kgL(al==='right'?lx-60*px:al==='center'?lx-30*px:lx,ly+4*px,Math.abs(v));
     if(o.off){ctx.globalAlpha=1}}}
 function levHit(e,w,tol){const S=levSolve(e,0);for(let i=0;i<S.out.length;i++){const p=S.out[i].p;if(Math.hypot(w.x-p.x,w.y-p.y)<tol+6/view.s)return{e,k:'lev-f',i}}
   if(sel&&sel.t==='el'&&sel.id===e.id)for(let i=0;i<e.pts.length;i++){const p=levW(e,e.pts[i]);if(Math.hypot(w.x-p.x,w.y-p.y)<tol+4/view.s)return{e,k:'lev-v',i}}
@@ -625,7 +636,7 @@ function drawSupports(){if(!showT||!an)return;const px=1/view.s,col='#5d6a79';ct
     else{const B=grpBox(grpOf(c.mem[0]));p=c.F.W({x:c.x,y:B.m>0?(c.b+B.top)/2:c.b+Math.max(c.rb*.6,30)*.25})}
     ctx.fillStyle=css('--paper');ctx.globalAlpha=.95;ctx.beginPath();ctx.roundRect(p.x-w/2,p.y-h/2,w,h,4*px);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;ctx.stroke();ctx.fillStyle=col;ctx.fillText(t,p.x,p.y+px)}}
 function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(kgT(F),x,y+16*px);ctx.restore()}
-function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
+function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.setTransform(dpr*s,0,0,dpr*s,dpr*view.x,dpr*view.y);
   const a=toW({x:0,y:0}),b=toW({x:W,y:H});
   // cuadrícula
@@ -874,6 +885,7 @@ let drag=null;
 cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const p={x:ev.offsetX,y:ev.offsetY},w=toW(p);
   if(drawMode){stroke=[w];return}
   if(labelMode){ev.preventDefault();push();const l={t:'label',id:nid++,x:Math.round(w.x),y:Math.round(w.y),text:''};labels.push(l);sel={t:'label',id:l.id};setLabelMode(false);editLabel(l,true);return}
+  {const hz=hot.slice().reverse().find(r=>w.x>r.x&&w.x<r.x+r.w&&w.y>r.y&&w.y<r.y+r.h);if(hz){ev.preventDefault();openVal(hz);return}}
   const h=hit(w);
   if(!h){drag={t:'pan',p,v:{...view}};sel=null;cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='cable'){sel={t:'cable',id:h.c.id};ui();dirty=true;return}
@@ -967,6 +979,7 @@ function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=
 /* ---------- controles ---------- */
 $('labBtn').onclick=()=>setLabelMode(!labelMode);
 $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!showT;$('tenBtn').setAttribute('aria-pressed',showT);try{localStorage.setItem('polipastos-tensiones',showT?'1':'0')}catch(e){}dirty=true};
+$('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
 $('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
 $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').onclick=fit;
