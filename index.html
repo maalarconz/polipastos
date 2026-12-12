@@ -226,7 +226,10 @@ function mechs(){const B=bodies(),own=new Map();for(const b of B)for(const m of 
   for(const b of B){const o=get(f(b.k));o.B.push(b);o.keys.push(b.k);for(const m of b.mem)o.ids.add(m.id)}
   for(const c of cables){const o=get(f('c'+c.id));o.cs.push(c);for(const n of c.n)o.ids.add(n.e)}
   for(const [k] of par)if(k[0]==='d'){const e=E(+k.slice(1)),o=get(f(k));o.keys.push(k);o.ds.push({t:e.t==='winch'?'winch':'hand',e})}
+  // un tirador con su propia mano o torno deja de ser el que tira: pasa a ser una pieza libre (sin masa) colgada de las cuerdas
+  for(const o of g.values()){const bs=o.ds.filter(d=>d.e.t==='bar');if(bs.length&&o.ds.length>bs.length)for(const d of bs){o.ds.splice(o.ds.indexOf(d),1);o.B.push({k:'b'+d.e.id,mem:[d.e],m:0,bar:true});o.ids.add(d.e.id)}}
   return[...g.values()].filter(o=>o.B.length||o.ds.length).map(o=>(o.key=o.keys.sort().join(','),o))}
+const barBody=e=>e.t==='bar'&&mechs().some(M=>M.B.some(b=>b.bar&&b.mem[0]===e));
 const moveB=(b,d)=>{if(b.inc){const e=b.mem[0];e.pos=(e.pos??.5)-d/e.S;return}for(const m of b.mem)m.y+=d};
 const moveD=(D,d)=>{if(D.t==='hand'){D.e.x+=d*D.u.x;D.e.y+=d*D.u.y}else D.e.th=(D.e.th||0)+d};
 function lsolve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
@@ -272,7 +275,7 @@ function startSim(M){if(sims.has(M.key))return sims.get(M.key);const a=analyze(M
   const ids=new Set([...a.B.flatMap(b=>b.mem.map(m=>m.id)),a.D.e.id]),S={key:M.key,ids,home:snap(),D:a.D,B:a.B,rows:a.rows,L0:a.rows.map(clen),dir:a.dir,q:0,pre:new Map()};sims.set(M.key,S);return S}
 function endSim(){sims.clear();sws.clear()}
 function minSeg(){let m=1e9;for(const c of cables){const p=path(c);if(!p)continue;for(const S of p.segs){const k=p.segs.indexOf(S);if(p.g[k].k==='hook'&&p.g[k+1].k==='hook')continue;m=Math.min(m,Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y))}}return m}
-function bounds(sim){for(const b of sim.B)if(b.inc&&!incOK(b.mem[0]))return false;for(const b of sim.B)if(!b.inc)for(const m of b.mem){
+function bounds(sim){for(const b of sim.B)if((b.inc||b.bar)&&!bodyOK(b))return false;for(const b of sim.B)if(!b.inc&&!b.bar)for(const m of b.mem){
     if(m.t==='pulley'&&(m.y-m.r<40||grpBottom(m)>FLOOR))return false;if(m.t==='load'&&(m.y<40||m.y+20+boxH(m)>FLOOR))return false}
   const h=sim.D.e;if(sim.D.t==='hand'&&(h.y<20||h.y>FLOOR))return false;return true}
 function rotTrack(sim){for(const c of sim.rows){const p=path(c);if(!p)continue;p.g.forEach((q,i)=>{if(q.k!=='wrap')return;const k=c.id+':'+i,v=p.pre[i];
@@ -288,8 +291,13 @@ const moveBX=(b,d)=>{for(const m of b.mem)m.x+=d};
 const moveBR=(b,d)=>{const cx=b.mem.reduce((s,e)=>s+e.x,0)/b.mem.length,cy=b.mem.reduce((s,e)=>s+e.y,0)/b.mem.length,c=Math.cos(d),n=Math.sin(d);
   for(const m of b.mem){const u=m.x-cx,v=m.y-cy;m.x=cx+u*c-v*n;m.y=cy+u*n+v*c;m.ang=(m.ang||0)+d}};
 // masa × altura del centro de gravedad del cuerpo: energía potencial = −g·Σ m·y
-function cgMY(b){if(b.inc)return 0;if(b.mem[0].t==='load')return b.m*b.mem[0].y;const B=grpBox(b.mem);return pm*b.mem.reduce((s,e)=>s+e.y,0)+B.m*B.F.W({x:B.cx,y:B.top+B.h/2}).y}
-function settle(dt){for(const M of mechs())settle1(settleCtx(M),dt)}
+function cgMY(b){if(b.inc||b.bar)return 0;if(b.mem[0].t==='load')return b.m*b.mem[0].y;const B=grpBox(b.mem);return pm*b.mem.reduce((s,e)=>s+e.y,0)+B.m*B.F.W({x:B.cx,y:B.top+B.h/2}).y}
+function settle(dt){for(const M of mechs())settle1(settleCtx(M),dt);settleBars()}
+// tirador libre: se desplaza en horizontal hasta que las cuerdas que tiran de él quedan en equilibrio
+function settleBars(){for(const a of ans){if(!a.ok||!a.B)continue;for(const b of a.B){if(!b.bar)continue;const e=b.mem[0],rows=a.rows,L0=rows.map(clen),Ts=rows.map(c=>a.T.get(c.id)||0),eps=1;
+    e.x+=eps;const Lp=rows.map(clen);e.x-=2*eps;const Lm=rows.map(clen);e.x+=eps;const Gx=rows.reduce((s,c,i)=>s+Ts[i]*(Lp[i]-Lm[i])/(2*eps),0),k=Ts.reduce((s,t)=>s+Math.abs(t),0)/400;
+    if(Math.abs(Gx)<.05||k<1e-6)continue;const dx=Math.max(-15,Math.min(15,-Gx/k*.5)),old=snap();e.x+=dx;
+    if(!newtonY(a.B,rows,L0)||!a.B.every(bodyOK)||minSeg()<4){for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.ang=o.ang;x.pos=o.pos}}}else{dirty=true;an=null}}}}
 function settle1(C,dt){if(!C||C.dead||C.still)return;const B=C.B.filter(b=>b.m>0&&!b.inc);if(!B.length)return;
   const V=()=>-G*C.B.reduce((s,b)=>s+cgMY(b),0),e=.5;let moving=false;C.v=C.v||new Map();
   for(const b of B){const old=snap(),back=()=>{for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.ang=o.ang;x.pos=o.pos}}};
@@ -302,7 +310,7 @@ function settle1(C,dt){if(!C||C.dead||C.still)return;const B=C.B.filter(b=>b.m>0
         C.v.set(b.k+'a',w);if(Math.abs(w)>.01||Math.abs(ga)>50)moving=true}}
     moveBX(b,dx);if(!newtonY(C.B,C.rows,C.L0)||!bodyOK(b)||minSeg()<4){back();v=0}C.v.set(b.k,v);if(Math.abs(v)>2||Math.abs(g)>.5)moving=true}
   dirty=true;const t=performance.now();if(!C.uiT||t-C.uiT>150){C.uiT=t;an=null}if(!moving){C.still=true;an=null;ui();try{localStorage.setItem(KEY,save())}catch(e){}}}
-function bodyOK(b){if(b.inc)return incOK(b.mem[0]);return b.mem.every(m=>m.t==='pulley'?grpBottom(m)<FLOOR:m.y+20+boxH(m)<FLOOR)}
+function bodyOK(b){if(b.inc)return incOK(b.mem[0]);if(b.bar)return b.mem[0].y>40&&b.mem[0].y<FLOOR-20;return b.mem.every(m=>m.t==='pulley'?grpBottom(m)<FLOOR:m.y+20+boxH(m)<FLOOR)}
 function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}};
   if(!sim.pre.size)rotTrack(sim);
   if(v){sim.D.e.x+=v.x;sim.D.e.y+=v.y}else{if(sim.D.t==='hand')sim.D.u=handDir(sim.D.e)||sim.D.u;moveD(sim.D,dq)}const ok=newtonY(B,sim.rows,sim.L0);sim.still=false;
@@ -539,7 +547,7 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
   for(const g of grpAll()){const cs=stacks(g);if(!cs.length)continue;cs[0].F.on();for(const c of cs)strap(c);ctx.restore()}
   for(const e of els)if(e.t==='winch'){winchStand(e);crank(e,isSel(e))}
   // tiradores: barra metálica con asa roja
-  for(const e of els)if(e.t==='bar'){const u=handDir(e),hw=e.w/2,th=Math.max(8*px,16);bar(e.x-hw,e.y,e.x+hw,e.y,th);
+  for(const e of els)if(e.t==='bar'){const free=barBody(e),u=free?null:handDir(e),hw=e.w/2,th=Math.max(8*px,16);bar(e.x-hw,e.y,e.x+hw,e.y,th);
     for(const c of cables)c.n.forEach((n,i)=>{if(n.e===e.id&&(i===0||i===c.n.length-1)){ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(2*px,3);ctx.beginPath();ctx.arc(e.x+(n.off||0),e.y,th*.45,0,TAU);ctx.stroke()}});
     const gw=Math.min(hw*.7,Math.max(40*px,60)),gr=ctx.createLinearGradient(0,e.y-th,0,e.y+th);gr.addColorStop(0,'#e8656a');gr.addColorStop(1,'#a3171d');
     const gy=e.y+(u&&u.y<0?-th*1.6:th*1.6);ctx.fillStyle=gr;ctx.beginPath();ctx.roundRect(e.x-gw/2,gy-th*.6,gw,th*1.2,th*.6);ctx.fill();ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(3*px,5);ctx.beginPath();ctx.moveTo(e.x-gw/2+th*.3,e.y);ctx.lineTo(e.x-gw/2+th*.3,gy);ctx.moveTo(e.x+gw/2-th*.3,e.y);ctx.lineTo(e.x+gw/2-th*.3,gy);ctx.stroke();
@@ -556,9 +564,10 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
   ctx.font=`600 ${14*px}px Barlow`;ctx.textBaseline='middle';
   for(const e of els){if(e.t==='anchor'||e.t==='incline')continue;let x=e.x,y=e.y,t=nm.get(e.id);ctx.textAlign='left';
     if(e.t==='pulley'){x+=e.r*.7+6*px;y-=e.r*.7+6*px}else if(e.t==='winch'){x+=e.r1*.7+6*px;y-=e.r1*.7+6*px}else if(e.t==='load'){x+=boxW(e)/2+8*px;y+=20+boxH(e)/2}
+    else if(e.t==='bar'&&barBody(e)){x+=e.w/2+14*px}
     else if(e.t==='bar'){const u=handDir(e);x+=u&&u.x>.5?-14*px:16*px;y+=u&&u.y<-.5?-60*px:48*px;if(u&&u.x>.5)ctx.textAlign='right';const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,0)+' N';kgL(x,y,a.F)}}
     else if(e.t==='hand'){x+=18*px;const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,0)+' N';kgL(x,y,a.F)}}
-    ctx.fillStyle=e.t==='hand'||e.t==='bar'?red:mute;ctx.fillText(t,x,y)}
+    ctx.fillStyle=e.t==='hand'||(e.t==='bar'&&!barBody(e))?red:mute;ctx.fillText(t,x,y)}
   for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,0)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
   drawTensions();drawSupports();drawLabels();
@@ -722,7 +731,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='label'){if(sel&&sel.t==='label'&&sel.id===h.e.id&&ev.detail>1){ev.preventDefault();editLabel(h.e);return}sel={t:'label',id:h.e.id};push();drag={t:'move',g:[h.e],w,o:[{x:h.e.x,y:h.e.y}],moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   sel={t:'el',id:h.e.id};
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
-  if(h.k==='hand'){const T=tetherK(h.e);if(T.length){push();endSim();drag={t:'tether',e:h.e,T,off:{x:h.e.x-w.x,y:h.e.y-w.y},moved:false};cv.classList.add('dragging');ui();return}}
+  if(h.k==='hand'&&!barBody(h.e)){const T=tetherK(h.e);if(T.length){push();endSim();drag={t:'tether',e:h.e,T,off:{x:h.e.x-w.x,y:h.e.y-w.y},moved:false};cv.classList.add('dragging');ui();return}}
   if(h.k==='ramp-top'||h.k==='ramp-box'){push();drag={t:h.k,e:h.e,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='crank'){drag={t:'turn',e:h.e,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}
   // una carga o polea móvil se mueve libremente: así se ajusta la longitud de sus cuerdas (la mano no se mueve)
