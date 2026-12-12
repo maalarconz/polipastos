@@ -633,8 +633,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
   if(h.k==='hand'){const T=tetherK(h.e);if(T.length){push();endSim();drag={t:'tether',e:h.e,T,off:{x:h.e.x-w.x,y:h.e.y-w.y},moved:false};cv.classList.add('dragging');ui();return}}
   if(h.k==='crank'){drag={t:'turn',e:h.e,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}
-  // una carga o polea móvil colgada de una cuerda tensa: al arrastrarla se mueve el mecanismo (la cuerda no se estira)
-  if(h.e.t==='load'||(h.e.t==='pulley'&&!h.e.fixed)){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.M.ids.has(h.e.id));if(a){actKey=a.M.key;drag={t:'body',M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y}};cv.classList.add('dragging');ui();return}}
+  // una carga o polea móvil se mueve libremente: así se ajusta la longitud de sus cuerdas (la mano no se mueve)
   push();endSim();const g=h.e.t==='pulley'&&!ev.shiftKey?els.filter(x=>x.t==='pulley'&&x.grp===h.e.grp):[h.e];
   drag={t:'move',g,w,o:g.map(e=>({x:e.x,y:e.y})),moved:false,K:fixK(g)};cv.classList.add('dragging');ui();dirty=true});
 // al mover el techo, una polea fija o un torno, las cuerdas no se estiran: las cargas y poleas móviles se recolocan
@@ -657,12 +656,6 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
         if(!drag.K.every(k=>k.h?(tether(k.h,k.T),true):newtonY(k.B,k.rows,k.L0)&&k.B.every(bodyOK))||minSeg()<4){for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.th=o.th;x.ang=o.ang}}break}}}
     else drag.g.forEach((e,i)=>{e.x=Math.round((drag.o[i].x+dx)/5)*5;e.y=e.t==='anchor'?0:Math.round((drag.o[i].y+dy)/5)*5});drag.moved=true;an=null;dirty=true}
   else if(drag.t==='tether'){const e=drag.e;e.x=w.x+drag.off.x;e.y=w.y+drag.off.y;tether(e,drag.T);drag.moved=true;an=null;dirty=true}
-  else if(drag.t==='body'){const S=startSim(drag.M);if(!S)return;const e=drag.e,tx=w.x+drag.off.x,ty=w.y+drag.off.y,hp=S.D.t==='winch'?.004:2;
-    for(let it=0;it<60;it++){const x0=e.x,y0=e.y,ex=tx-x0,ey=ty-y0;if(Math.hypot(ex,ey)<1)break;
-      let sg=1;if(!step(S,hp)){sg=-1;if(!step(S,-hp))break}const gx=(e.x-x0)/(sg*hp),gy=(e.y-y0)/(sg*hp),g2=gx*gx+gy*gy;
-      if(g2<1e-6)break;let dq=(ex*gx+ey*gy)/g2-sg*hp;const lim=40*hp;dq=Math.max(-lim,Math.min(lim,dq));if(Math.abs(dq)<hp*.05)break;
-      const n=Math.ceil(Math.abs(dq)/(8*hp))||1;let ok=true;for(let i=0;i<n;i++)if(!step(S,dq/n)){ok=false;break}if(!ok)break}
-    an=null}
   else if(drag.t==='hand'){const S=startSim(drag.M);if(!S)return;const h=S.D.e,tx=w.x+drag.off.x,ty=w.y+drag.off.y;// la mano sigue al puntero en cualquier dirección
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i}))break;an=null}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
