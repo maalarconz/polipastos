@@ -254,16 +254,11 @@ function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0
   r.rows=rows;
   if(rows.length<B.length){r.msg='Hay una carga o polea móvil que no sostiene ninguna cuerda';return r}
   if(rows.length>B.length&&D&&D.e.t==='bar'&&M.ds.length===1){
-    // tirador colgado (sin nada que tire de él): es una pieza libre en equilibrio; se resuelven las tensiones con su posición en x e y
-    // equilibrio en x, en y y de giro (momentos): si hay más ecuaciones que cuerdas se resuelve por mínimos cuadrados
-    const e=D.e,B2=[...B,{k:'bx'+e.id,mem:[e],m:0,ax:'x'},{k:'by'+e.id,mem:[e],m:0,ax:'y'},{k:'ba'+e.id,mem:[e],m:0,ax:'ba'}],{J:J2}=jac(B2,null,all),r2=[],Jy2=[];
-    all.forEach((c,i)=>{if(J2[i].some(v=>Math.abs(v)>1e-6)){r2.push(c);Jy2.push(J2[i])}});
-    const A=B2.map((_,j)=>r2.map((_,i)=>Jy2[i][j])),Wv=B2.map(b=>b.m*G);
-    // si sobra una ecuación se quita la «blanda»: la horizontal cuando las cuerdas son casi verticales (el tirador se recoloca un poco), si no la de giro
-    if(r2.length===B2.length-1){const nx=Math.hypot(...A[A.length-3]),ny=Math.hypot(...A[A.length-2]),drop=nx<.3*ny?A.length-3:A.length-1;A.splice(drop,1);Wv.splice(drop,1)}
-    if(r2.length&&r2.length<=B2.length){const n=r2.length,AtA=[...Array(n)].map((_,i)=>[...Array(n)].map((_,k)=>A.reduce((s,row)=>s+row[i]*row[k],0))),AtW=[...Array(n)].map((_,i)=>A.reduce((s,row,j)=>s+row[i]*Wv[j],0));
-      const T2=r2.length>=B2.length-1?lsolve(AtA,AtW):null;
-      if(T2){r2.forEach((c,i)=>r.T.set(c.id,T2[i]));r.Wsum=B.reduce((a,b)=>a+b.m*G,0);r.rows=r2;staticBars.add(e.id);if(T2.some(t=>t<-1e-6))r.msg='Alguna cuerda quedaría floja (tensión negativa)';return r}}}
+    // tirador colgado (sin nada que tire de él): pieza libre en equilibrio. Una cuerda que tendría tensión negativa queda floja y el tirador cae hasta colgar de las demás
+    for(let it=0;it<4;it++){const R=solveStatic(B,D.e,all);if(!R)break;let w=-1,wt=-1e-6;R.T.forEach((t,i)=>{if(t<wt&&!R.rows[i].n.some(n=>B.some(b=>b.mem.some(m=>m.id===n.e)))){wt=t;w=i}});
+      if(w>=0){const c=R.rows[w];c.len0=clen(c);continue}
+      R.rows.forEach((c,i)=>r.T.set(c.id,R.T[i]));for(const c of all)if(slackOf(c))r.T.set(c.id,0);r.Wsum=B.reduce((a,b)=>a+b.m*G,0);r.rows=R.rows;staticBars.add(D.e.id);r.stat={e:D.e,rows:R.rows,xFree:R.xFree};
+      if(R.T.some(t=>t<-1e-6))r.msg='Alguna cuerda quedaría floja (tensión negativa)';return r}}
   if(rows.length>B.length){r.msg='El mecanismo está bloqueado: sobran cuerdas';return r}
   const Wt=B.map(b=>b.inc?incW(b.mem[0]):b.m*G),JT=B.map((_,j)=>rows.map((_,i)=>Jy[i][j])),T=lsolve(JT,Wt);
   if(!T){r.msg='Esta combinación de cuerdas no se puede resolver';return r}
@@ -275,6 +270,23 @@ function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0
   r.rise=dY.map(v=>-v);r.dir=Math.sign(B.reduce((s,b,j)=>s+Wt[j]*r.rise[j],0))||1;r.ok=!r.msg||r.msg.startsWith('Alguna');return r}
 // analiza todos los mecanismos; «an» es el activo (el de la pieza seleccionada, o el último usado)
 let ans=[],actKey=null;
+const slackOf=c=>c.len0!=null;
+// tensiones de un tirador colgado: equilibrio de cada carga y del tirador (vertical; horizontal y de giro si hay cuerdas para ello)
+function solveStatic(B,e,all){const allT=all.filter(c=>!slackOf(c)),B2=[...B,{k:'bx',mem:[e],m:0,ax:'x'},{k:'by',mem:[e],m:0,ax:'y'},{k:'ba',mem:[e],m:0,ax:'ba'}],{J:J2}=jac(B2,null,allT),r2=[],Jy=[];
+  allT.forEach((c,i)=>{if(J2[i].some(v=>Math.abs(v)>1e-6)){r2.push(c);Jy.push(J2[i])}});
+  const nB=B.length,ex=r2.length-nB;if(ex<1||ex>3)return null;const A=B2.map((_,j)=>r2.map((_,i)=>Jy[i][j])),W=B2.map(b=>b.m*G);
+  let keep=[...B.map((_,j)=>j),nB+1];if(ex===2){const nx=Math.hypot(...A[nB]),ny=Math.hypot(...A[nB+1]);keep.push(nx<.3*ny?nB+2:nB)}else if(ex===3)keep.push(nB,nB+2);
+  const T=lsolve(keep.map(j=>A[j]),keep.map(j=>W[j]));return T?{rows:r2,T,xFree:ex===1}:null}
+// tirador colgado de una sola cuerda: oscila con la gravedad hasta quedar en equilibrio (y si se tensa una cuerda floja, se para ahí)
+function settleStatic(dt){for(const a of ans){const st=a.stat;if(!st||!st.xFree||!a.B)continue;const e=st.e,rows=st.rows,L0=rows.map(clen),By={k:'by',mem:[e],m:0,ax:'y'},Bn=[...a.B,By];
+    const V=()=>-a.B.reduce((s,b)=>s+b.m*(b.mem[0].y),0),old=snap(),back=()=>{for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.ang=o.ang;x.pos=o.pos}}},h=.5;
+    e.x+=h;if(!newtonY(Bn,rows,L0)){back();continue}const vp=V();back();e.x-=h;if(!newtonY(Bn,rows,L0)){back();continue}const vm=V();back();
+    const g=(vp-vm)/(2*h),Mt=Math.max(1,a.B.reduce((s,b)=>s+b.m,0));let v=barV.get(e.id)||0;v=(v-g/Mt*1000*dt)*Math.exp(-2.5*dt);const dx=Math.max(-40,Math.min(40,v*dt));
+    if(Math.abs(dx)<.01&&Math.abs(g)<.01*Mt){barV.set(e.id,0);continue}
+    e.x+=dx;if(!newtonY(Bn,rows,L0)||!a.B.every(bodyOK)){back();barV.set(e.id,0);continue}
+    const tight=cables.filter(c=>c.len0!=null&&c.n.some(n=>n.e===e.id)&&clen(c)>c.len0);if(tight.length){back();for(const c of tight)delete c.len0;barV.set(e.id,0);an=null;dirty=true;continue}
+    barV.set(e.id,v);dirty=true;an=null;for(const C of sws.values())C.still=false}}
+const barV=new Map();
 const staticBars=new Set();
 function analyzeAll(){staticBars.clear();ans=mechs().map(analyze);const Tall=new Map();for(const a of ans)for(const [k,v] of a.T)Tall.set(k,v);
   let A=null;if(sel){A=ans.find(a=>sel.t==='cable'?a.M.cs.some(c=>c.id===sel.id):a.M.ids.has(sel.id))}
@@ -305,7 +317,7 @@ const moveBR=(b,d)=>{const cx=b.mem.reduce((s,e)=>s+e.x,0)/b.mem.length,cy=b.mem
   for(const m of b.mem){const u=m.x-cx,v=m.y-cy;m.x=cx+u*c-v*n;m.y=cy+u*n+v*c;m.ang=(m.ang||0)+d}};
 // masa × altura del centro de gravedad del cuerpo: energía potencial = −g·Σ m·y
 function cgMY(b){if(b.inc||b.bar)return 0;if(b.mem[0].t==='load')return b.m*b.mem[0].y;const B=grpBox(b.mem);return pm*b.mem.reduce((s,e)=>s+e.y,0)+B.m*B.F.W({x:B.cx,y:B.top+B.h/2}).y}
-function settle(dt){for(const M of mechs())settle1(settleCtx(M),dt);settleBars()}
+function settle(dt){for(const M of mechs())settle1(settleCtx(M),dt);settleBars();settleStatic(dt)}
 // tirador libre: se desplaza en horizontal hasta que las cuerdas que tiran de él quedan en equilibrio
 function settleBars(){for(const a of ans){if(!a.ok||!a.B)continue;for(const b of a.B){if(!b.bar)continue;const e=b.mem[0],rows=a.rows,L0=rows.map(clen),Ts=rows.map(c=>a.T.get(c.id)||0),eps=1;
     e.x+=eps;const Lp=rows.map(clen);e.x-=2*eps;const Lm=rows.map(clen);e.x+=eps;const Gx=rows.reduce((s,c,i)=>s+Ts[i]*(Lp[i]-Lm[i])/(2*eps),0),k=Ts.reduce((s,t)=>s+Math.abs(t),0)/400;
@@ -494,7 +506,7 @@ function finishEdit(l,isNew,old,ok,v){
 function setLabelMode(v){labelMode=v;if(v)toast('Toca el lienzo donde quieras la etiqueta y escribe; Intro para terminar');$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
 // tensiones sobre cada tramo de cuerda
 function drawTensions(){if(!showT||!an)return;const px=1/view.s,col=css('--out'),placed=[];ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
-  for(const c of cables){const T=an.Tall.get(c.id),p=path(c);if(T==null||!p)continue;const t='T = '+nf(T,T<10?1:0)+' N';
+  for(const c of cables){const T=an.Tall.get(c.id),p=path(c);if(T==null||!p)continue;const t='T = '+nf(T,T<10&&Math.abs(T)>.05?1:0)+' N';
     p.segs.forEach((S,k)=>{const L=Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y);if(L*view.s<70)return;const w=ctx.measureText(t).width+10*px,h=20*px;
       // busca un punto del tramo donde la etiqueta no tape a otra
       let x,y,ok=false;for(const f of k%2?[.62,.38,.78,.22,.5]:[.38,.62,.22,.78,.5]){x=S.p1.x+(S.p2.x-S.p1.x)*f;y=S.p1.y+(S.p2.y-S.p1.y)*f;
@@ -551,7 +563,8 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
   // cuerdas
   for(const c of cables){const p=path(c);if(!p)continue;const on=sel&&sel.t==='cable'&&sel.id===c.id;
     ctx.strokeStyle=on?out:rope;ctx.lineWidth=Math.max((on?5:3.5)*px,on?9:6);ctx.beginPath();
-    p.segs.forEach((S,i)=>{ctx.moveTo(S.p1.x,S.p1.y);ctx.lineTo(S.p2.x,S.p2.y)});
+    const sl=c.len0!=null&&p.segs.length===1?c.len0-p.len:0;
+    p.segs.forEach((S,i)=>{ctx.moveTo(S.p1.x,S.p1.y);if(sl>.5){const d=Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y),hh=Math.sqrt(3*d*sl/8);ctx.quadraticCurveTo((S.p1.x+S.p2.x)/2,(S.p1.y+S.p2.y)/2+2*hh,S.p2.x,S.p2.y)}else ctx.lineTo(S.p2.x,S.p2.y)});
     for(const A of p.arcs){ctx.moveTo(A.q.x+Math.cos(A.a0)*A.q.r,A.q.y+Math.sin(A.a0)*A.q.r);ctx.arc(A.q.x,A.q.y,A.q.r,A.a0,A.a1,!A.inc)}
     for(const q of[p.g[0],p.g[p.g.length-1]])if(q.k==='drum'){ctx.moveTo(q.x+q.r,q.y);ctx.arc(q.x,q.y,q.r,0,TAU)}
     ctx.stroke()}
@@ -603,7 +616,7 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   // tabla
   const tb=$('tb');tb.innerHTML='';
   cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
-    tr.innerHTML=`<td>Cuerda ${i+1}</td><td>${c.n.map(n=>nm.get(n.e)+(n.k==='drum'?(n.d===2?' (r₂)':' (tambor)'):n.k==='hook'&&E(n.e)&&E(n.e).t==='pulley'?' (gancho)':'')).join(' → ')}</td><td class="n">${T!=null?nf(T,0)+' N':'—'}</td><td class="n">${nf(clen(c)/1000,2)} m</td>`;
+    tr.innerHTML=`<td>Cuerda ${i+1}</td><td>${c.n.map(n=>nm.get(n.e)+(n.k==='drum'?(n.d===2?' (r₂)':' (tambor)'):n.k==='hook'&&E(n.e)&&E(n.e).t==='pulley'?' (gancho)':'')).join(' → ')}</td><td class="n">${T!=null?nf(T,0)+' N':'—'}</td><td class="n">${nf((c.len0??clen(c))/1000,2)} m${c.len0!=null?' (floja)':''}</td>`;
     tr.onclick=()=>{sel={t:'cable',id:c.id};dirty=true;ui()};tb.appendChild(tr)});
   if(!cables.length)tb.innerHTML='<tr><td colspan="4" class="empty">Todavía no hay cuerdas: dibújalas con ✎ Dibujar.</td></tr>';
   // no rehacer el panel mientras se está usando uno de sus controles (si no, la barra se «suelta» a mitad de arrastre)
@@ -749,6 +762,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='crank'){drag={t:'turn',e:h.e,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}
   // una carga o polea móvil se mueve libremente: así se ajusta la longitud de sus cuerdas (la mano no se mueve)
   push();endSim();const g=h.e.t==='pulley'&&!ev.shiftKey?els.filter(x=>x.t==='pulley'&&x.grp===h.e.grp):[h.e];
+  for(const c of cables)if(c.n.some(n=>g.some(e=>e.id===n.e)))delete c.len0;
   drag={t:'move',g,w,o:g.map(e=>({x:e.x,y:e.y})),moved:false,K:fixK(g)};cv.classList.add('dragging');ui();dirty=true});
 // al mover el techo, una polea fija o un torno, las cuerdas no se estiran: las cargas y poleas móviles se recolocan
 // mano o tirador sin carga: las cuerdas que llegan a él mantienen su longitud (la mano gira alrededor del último punto de apoyo)
@@ -857,7 +871,7 @@ let saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}
 if(saved)try{load(saved)}catch(e){saved=null}
 if(!saved){EX.poli4();refresh()}
 resize();ui();requestAnimationFrame(frame);
-if(location.hash==='#test')window.__t={toS,path,load,save,get cables(){return cables}};
+if(location.hash==='#test')window.__t={toS,path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
 }
 </script>
 </body>
