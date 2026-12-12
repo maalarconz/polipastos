@@ -478,6 +478,13 @@ function levProj(e,w){const p=levR(e,w),L=levLens(e),T=L[L.length-1]||1;let best
 const levFs=e=>levProj(e,{x:e.x,y:e.y}).s;
 // mueve el fulcro al punto s de la palanca (la palanca no se mueve)
 function levRebase(e,s){const q=levRel(e,s),w=levW(e,q);for(const p of e.pts){p.x-=q.x;p.y-=q.y}e.x=w.x;e.y=w.y}
+// ángulo interior de cada codo (grados) y cambio de ese ángulo girando el tramo que sigue; el fulcro no se mueve
+function levAng(e,i){const p=e.pts,a={x:p[i-1].x-p[i].x,y:p[i-1].y-p[i].y},b={x:p[i+1].x-p[i].x,y:p[i+1].y-p[i].y};return Math.acos(Math.max(-1,Math.min(1,(a.x*b.x+a.y*b.y)/((Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y))||1))))*180/Math.PI}
+function levKeep(e,s0){const q=levRel(e,s0);for(const p of e.pts){p.x-=q.x;p.y-=q.y}}
+function levSetAng(e,i,deg){const s0=levFs(e),p=e.pts,a={x:p[i-1].x-p[i].x,y:p[i-1].y-p[i].y},b={x:p[i+1].x-p[i].x,y:p[i+1].y-p[i].y},cr=a.x*b.y-a.y*b.x>=0?1:-1,
+    cur=Math.atan2(b.y,b.x)-Math.atan2(a.y,a.x),want=cr*deg*Math.PI/180,d=want-cur,c=Math.cos(d),n=Math.sin(d);
+  for(let k=i+1;k<p.length;k++){const u=p[k].x-p[i].x,v=p[k].y-p[i].y;p[k]={x:p[i].x+u*c-v*n,y:p[i].y+u*n+v*c}}levKeep(e,s0)}
+function levSetLen(e,L){const T=levLens(e).at(-1)||1,k=L/T;for(const p of e.pts){p.x*=k;p.y*=k}}
 function levOK(e){return Math.abs(e.ang||0)<1.45&&e.pts.every(p=>{const w=levW(e,p);return w.y>0&&w.y<FLOOR})}
 // momentos respecto al fulcro (positivo = sentido horario en pantalla). ext: momento de las cuerdas (N·mm). useAuto=false: la fuerza calculada no actúa
 function levSolve(e,ext,useAuto=true){const out=[];let tk=0,auto=null;
@@ -505,6 +512,10 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
   ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();W.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
   ctx.strokeStyle=on?out:'#8a6a3a';ctx.lineWidth=th+(on?8*px:5);ctx.stroke();ctx.strokeStyle='#dcb57c';ctx.lineWidth=th;ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=th*.25;ctx.stroke();
   ctx.fillStyle='#4a5563';ctx.beginPath();ctx.arc(e.x,e.y,th*.32,0,TAU);ctx.fill();ctx.fillStyle='#c9d2db';ctx.beginPath();ctx.arc(e.x-th*.08,e.y-th*.08,th*.12,0,TAU);ctx.fill();
+  // grados de cada codo
+  for(let i=1;i<W.length-1;i++){const P=W[i],a0=Math.atan2(W[i-1].y-P.y,W[i-1].x-P.x),a1=Math.atan2(W[i+1].y-P.y,W[i+1].x-P.x);let d=a1-a0;d=mod(d+Math.PI)-Math.PI;const r=th*.5+30*px;
+    ctx.strokeStyle=css('--out');ctx.lineWidth=2*px;ctx.beginPath();ctx.arc(P.x,P.y,r,a0,a0+d,d<0);ctx.stroke();const am=a0+d/2,lx=P.x+Math.cos(am)*(r+18*px),ly=P.y+Math.sin(am)*(r+18*px);
+    ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const t=nf(levAng(e,i),0)+'°',tw=ctx.measureText(t).width+8*px;ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(lx-tw/2,ly-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=css('--out');ctx.fillText(t,lx,ly)}
   if(on){ctx.fillStyle=out;for(const p of W){ctx.beginPath();ctx.arc(p.x,p.y,8*px,0,TAU);ctx.fill()}}
   // fuerzas, resistencias y brazos
   const vmax=Math.max(1,...S.out.map(o=>Math.abs(o.v)||0)),K=Math.max(160,Math.min(320,levLens(e).at(-1)*.3))/vmax;let nF=0,nR=0;
@@ -755,6 +766,8 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,2,v=>e.R=v))}
   if(e.t==='bar'){body.appendChild(field('Anchura (mm)',e.w,80,1000,2,v=>{const k=v/e.w;for(const c of cables)for(const n of c.n)if(n.e===e.id&&n.off)n.off*=k;e.w=v}));const p=document.createElement('p');p.className='empty';p.textContent='Engancha aquí varias cuerdas (empieza o termina el trazo sobre la barra). Arrástralo para tirar de todas a la vez.';body.appendChild(p)}
   if(e.t==='lever'){const upd=()=>{levInfo(e);dirty=true};
+    body.appendChild(field('Longitud total (mm)',Math.round(levLens(e).at(-1)),100,4000,10,v=>{levSetLen(e,Math.max(50,v));upd()}));
+    for(let i=1;i<e.pts.length-1;i++)body.appendChild(field('Ángulo del codo '+i+' (°)',Math.round(levAng(e,i)),10,180,1,v=>{levSetAng(e,i,Math.max(5,Math.min(180,v)));upd()}));
     body.appendChild(field('Posición del fulcro (% de la palanca)',Math.round(levFs(e)*100),0,100,1,v=>{levRebase(e,v/100);upd()}));
     const nF0=e.f.filter(f=>f.kind==='F').length,nR0=e.f.filter(f=>f.kind==='R').length;let nF=0,nR=0;
     e.f.forEach((f,i)=>{const isF=f.kind==='F',n=isF?'Fuerza F'+(nF0>1?++nF:''):'Resistencia R'+(nR0>1?++nR:'');const box=document.createElement('div');box.style.cssText='border-top:1px solid var(--line);margin-top:8px;padding-top:6px';
