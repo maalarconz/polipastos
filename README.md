@@ -13,7 +13,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - **+ Tirador**: una barra con asa donde enganchar varias cuerdas (empieza o termina el trazo sobre la barra). Al arrastrarla tira de todas a la vez; la F que se muestra es la suma. Ejemplo «Tirador: dos cuerdas a la vez».
 - Añade poleas fijas y móviles, cargas, **tornos** y **tornos diferenciales** desde el panel. Varias poleas pueden formar un mismo **bloque** («+ Polea en el mismo bloque»), como en los polipastos de varias poleas.
 - Calcula la **fuerza necesaria** para sostener la carga, la **ventaja mecánica** (P / F), cuánto sube la carga por cada metro de cuerda (o por vuelta de manivela) y la **tensión de cada cuerda**.
-- **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja en cualquier dirección o gira la manivela del torno. Las poleas giran con la cuerda.
+- **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja en cualquier dirección o gira la manivela del torno. También puedes arrastrar directamente una carga o una polea móvil: la cuerda no se estira, así que la mano, el tirador o el torno se mueven lo que haga falta. Las poleas giran con la cuerda.
 - Cada carga muestra su **vector peso** `P = m · g` en newtons.
 - La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa. Un bloque de varias poleas que no queda sostenido por igual se **inclina** hasta que su centro de gravedad queda bajo el punto que lo sujeta.
 - Debajo de cada fuerza F se muestra su equivalente en kg.
