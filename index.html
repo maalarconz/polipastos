@@ -555,7 +555,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(e.t==='winch'){body.appendChild(field(e.r2>0?'Radio del tambor grande r₁ (mm)':'Radio del tambor r (mm)',e.r1,20,400,1,v=>e.r1=v));
     if(e.r2>0)body.appendChild(field('Radio del tambor pequeño r₂ (mm)',e.r2,10,395,1,v=>e.r2=Math.min(v,e.r1-5)));
     body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,2,v=>e.R=v))}
-  if(e.t==='bar'){body.appendChild(field('Anchura (mm)',e.w,80,1000,2,v=>e.w=v));const p=document.createElement('p');p.className='empty';p.textContent='Engancha aquí varias cuerdas (empieza o termina el trazo sobre la barra). Arrástralo para tirar de todas a la vez.';body.appendChild(p)}
+  if(e.t==='bar'){body.appendChild(field('Anchura (mm)',e.w,80,1000,2,v=>{const k=v/e.w;for(const c of cables)for(const n of c.n)if(n.e===e.id&&n.off)n.off*=k;e.w=v}));const p=document.createElement('p');p.className='empty';p.textContent='Engancha aquí varias cuerdas (empieza o termina el trazo sobre la barra). Arrástralo para tirar de todas a la vez.';body.appendChild(p)}
   if(e.t==='hand'){const p=document.createElement('p');p.className='empty';p.textContent='Arrástrala para tirar de la cuerda. Para cambiar la dirección en la que tira, borra la cuerda y dibújala de nuevo.';body.appendChild(p)}
   g.appendChild(btn('Eliminar','',delSel));body.appendChild(g)}
 
