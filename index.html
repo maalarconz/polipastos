@@ -229,8 +229,8 @@ function mechs(){const B=bodies(),own=new Map();for(const b of B)for(const m of 
   // un tirador con su propia mano o torno deja de ser el que tira: pasa a ser una pieza libre (sin masa) colgada de las cuerdas
   for(const o of g.values()){const bs=o.ds.filter(d=>d.e.t==='bar');if(bs.length&&o.ds.length>bs.length)for(const d of bs){o.ds.splice(o.ds.indexOf(d),1);o.B.push({k:'b'+d.e.id,mem:[d.e],m:0,bar:true});o.ids.add(d.e.id)}}
   return[...g.values()].filter(o=>o.B.length||o.ds.length).map(o=>(o.key=o.keys.sort().join(','),o))}
-const barBody=e=>e.t==='bar'&&mechs().some(M=>M.B.some(b=>b.bar&&b.mem[0]===e));
-const moveB=(b,d)=>{if(b.inc){const e=b.mem[0];e.pos=(e.pos??.5)-d/e.S;return}for(const m of b.mem)m.y+=d};
+const barBody=e=>e.t==='bar'&&(staticBars.has(e.id)||mechs().some(M=>M.B.some(b=>b.bar&&b.mem[0]===e)));
+const moveB=(b,d)=>{if(b.ax){b.mem[0][b.ax]+=d;return}if(b.inc){const e=b.mem[0];e.pos=(e.pos??.5)-d/e.S;return}for(const m of b.mem)m.y+=d};
 const moveD=(D,d)=>{if(D.t==='hand'){D.e.x+=d*D.u.x;D.e.y+=d*D.u.y}else D.e.th=(D.e.th||0)+d};
 function lsolve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
   for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-9)return null;[M[c],M[p]]=[M[p],M[c]];
@@ -252,6 +252,12 @@ function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0
   all.forEach((c,i)=>{const q=Jq[i]||0;if(J[i].some(v=>Math.abs(v)>1e-6)||Math.abs(q)>1e-6){rows.push(c);Jy.push(J[i]);Jd.push(q)}});
   r.rows=rows;
   if(rows.length<B.length){r.msg='Hay una carga o polea móvil que no sostiene ninguna cuerda';return r}
+  if(rows.length>B.length&&D&&D.e.t==='bar'&&M.ds.length===1){
+    // tirador colgado (sin nada que tire de él): es una pieza libre en equilibrio; se resuelven las tensiones con su posición en x e y
+    const e=D.e,B2=[...B,{k:'bx'+e.id,mem:[e],m:0,ax:'x'},{k:'by'+e.id,mem:[e],m:0,ax:'y'}],{J:J2}=jac(B2,null,all),r2=[],Jy2=[];
+    all.forEach((c,i)=>{if(J2[i].some(v=>Math.abs(v)>1e-6)){r2.push(c);Jy2.push(J2[i])}});
+    if(r2.length===B2.length){const T2=lsolve(B2.map((_,j)=>r2.map((_,i)=>Jy2[i][j])),B2.map(b=>b.m*G));
+      if(T2){r2.forEach((c,i)=>r.T.set(c.id,T2[i]));r.Wsum=B.reduce((a,b)=>a+b.m*G,0);r.rows=r2;staticBars.add(e.id);if(T2.some(t=>t<-1e-6))r.msg='Alguna cuerda quedaría floja (tensión negativa)';return r}}}
   if(rows.length>B.length){r.msg='El mecanismo está bloqueado: sobran cuerdas';return r}
   const Wt=B.map(b=>b.inc?incW(b.mem[0]):b.m*G),JT=B.map((_,j)=>rows.map((_,i)=>Jy[i][j])),T=lsolve(JT,Wt);
   if(!T){r.msg='Esta combinación de cuerdas no se puede resolver';return r}
@@ -263,7 +269,8 @@ function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0
   r.rise=dY.map(v=>-v);r.dir=Math.sign(B.reduce((s,b,j)=>s+Wt[j]*r.rise[j],0))||1;r.ok=!r.msg||r.msg.startsWith('Alguna');return r}
 // analiza todos los mecanismos; «an» es el activo (el de la pieza seleccionada, o el último usado)
 let ans=[],actKey=null;
-function analyzeAll(){ans=mechs().map(analyze);const Tall=new Map();for(const a of ans)for(const [k,v] of a.T)Tall.set(k,v);
+const staticBars=new Set();
+function analyzeAll(){staticBars.clear();ans=mechs().map(analyze);const Tall=new Map();for(const a of ans)for(const [k,v] of a.T)Tall.set(k,v);
   let A=null;if(sel){A=ans.find(a=>sel.t==='cable'?a.M.cs.some(c=>c.id===sel.id):a.M.ids.has(sel.id))}
   if(!A)A=ans.find(a=>a.M.key===actKey)||ans.find(a=>a.ok)||ans[0];
   if(A)actKey=A.M.key;an=A?{...A}:{T:new Map(),msg:els.some(e=>e.t!=='incline')?'Añade una carga o una polea móvil':''};an.Tall=Tall;an.i=ans.indexOf(A);return an}
