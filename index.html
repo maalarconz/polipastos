@@ -117,7 +117,8 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn" id="aMov">+ Polea móvil</button>
         <button class="btn" id="aLoad">+ Carga</button>
         <button class="btn" id="aWin">+ Torno</button>
-        <button class="btn" id="aDif" style="grid-column:1/-1">+ Torno diferencial</button>
+        <button class="btn" id="aDif">+ Torno diferencial</button>
+        <button class="btn" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
       </div>
       <p class="empty" style="margin-top:8px">Las cuerdas se dibujan con <b>✎ Dibujar</b>: empieza en el techo, en una carga, en el gancho de una polea o en el tambor de un torno, rodea las poleas por el lado por el que pasa la cuerda y termina en otro punto de enganche o en el aire (ahí se pone la mano que tira).</p>
     </div>
@@ -134,6 +135,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <option value="potencial">Polipasto potencial: 3 poleas móviles (VM = 8)</option>
         <option value="torno">Torno (VM = R / r)</option>
         <option value="dif">Torno diferencial (VM = 2R / (r₁ − r₂))</option>
+        <option value="tirador">Tirador: dos cuerdas a la vez</option>
         <option value="dos">Dos mecanismos: polea móvil y torno</option>
       </select></div>
       <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
@@ -168,8 +170,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{cssC.c
 const mod=a=>((a%TAU)+TAU)%TAU;
 
 /* ---------- nombres ---------- */
-function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0};
-  for(const e of els){if(e.t==='anchor'){m.set(e.id,'Techo');continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano '}[e.t]+c[e.t])}
+function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0,bar:0};
+  for(const e of els){if(e.t==='anchor'){m.set(e.id,'Techo');continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador '}[e.t]+c[e.t])}
   if(c.hand===1)for(const e of els)if(e.t==='hand')m.set(e.id,'Mano');return m}
 
 /* ---------- geometría de las cuerdas ---------- */
@@ -181,7 +183,7 @@ function path(c){const g=[];
   for(const nd of c.n){const e=E(nd.e);if(!e)return null;
     if(nd.k==='wrap')g.push({x:e.x,y:e.y,r:e.r,s:nd.s,e,k:'wrap'});
     else if(nd.k==='drum')g.push({x:e.x,y:e.y,r:nd.d===2&&e.r2>0?e.r2:e.r1,s:1,e,k:'drum',side:nd.side||1});
-    else g.push({x:e.x,y:e.y,r:0,s:1,e,k:'hook'})}
+    else g.push({x:e.x+(e.t==='bar'?nd.off||0:0),y:e.y,r:0,s:1,e,k:'hook'})}
   if(g.length<2)return null;
   for(let i=0;i<g.length;i++){const q=g[i];if(q.k!=='hook'||q.e.t!=='pulley')continue;const o=g[i?i-1:1];{const k=stackOf(q.e),h=k.F.W({x:k.x,y:o.y<q.e.y?k.y0-k.rt-18:q.e.fixed?k.y1+k.rb+18:k.b+14});q.x=h.x;q.y=h.y}}
   for(const i of[0,g.length-1]){const q=g[i];if(q.k!=='drum')continue;const o=g[i?i-1:1];
@@ -200,8 +202,10 @@ function path(c){const g=[];
   return{g,segs,arcs,pre,len}}
 const clen=c=>{const p=path(c);return p?p.len:0};
 // dirección en la que tira la mano (alejándose de la cuerda)
-function handDir(h){for(const c of cables){const i=c.n.findIndex(n=>n.e===h.id);if(i<0)continue;const p=path(c);if(!p)continue;
-    const q=i===0?p.segs[0].p2:p.segs[p.segs.length-1].p1,dx=h.x-q.x,dy=h.y-q.y,L=Math.hypot(dx,dy)||1;return{x:dx/L,y:dy/L,c}}return null}
+// dirección en la que tira una mano o un tirador: alejándose de las cuerdas que tiene enganchadas (suma de todas en el tirador)
+function handDir(h){let sx=0,sy=0,c0=null;for(const c of cables){const i=c.n.findIndex(n=>n.e===h.id);if(i<0||(i&&i!==c.n.length-1))continue;const p=path(c);if(!p)continue;
+    const g=i===0?p.g[0]:p.g[p.g.length-1],q=i===0?p.segs[0].p2:p.segs[p.segs.length-1].p1,dx=g.x-q.x,dy=g.y-q.y,L=Math.hypot(dx,dy)||1;sx+=dx/L;sy+=dy/L;c0=c0||c}
+  const L=Math.hypot(sx,sy);return c0&&L>1e-6?{x:sx/L,y:sy/L,c:c0}:null}
 
 /* ---------- mecánica ---------- */
 function bodies(){const m=new Map();
@@ -212,11 +216,11 @@ function bodies(){const m=new Map();
 function mechs(){const B=bodies(),own=new Map();for(const b of B)for(const m of b.mem)own.set(m.id,b.k);
   const par=new Map(),f=x=>{while(par.get(x)!==x)x=par.get(x);return x},mk=x=>{if(!par.has(x))par.set(x,x)},un=(a,b)=>{mk(a);mk(b);par.set(f(a),f(b))};
   for(const b of B)mk(b.k);
-  for(const c of cables){const ck='c'+c.id;mk(ck);for(const n of c.n){const e=E(n.e);if(!e)continue;const k=own.get(e.id)||(e.t==='hand'||(e.t==='winch'&&n.k==='drum')?'d'+e.id:null);if(k)un(ck,k)}}
+  for(const c of cables){const ck='c'+c.id;mk(ck);for(const n of c.n){const e=E(n.e);if(!e)continue;const k=own.get(e.id)||(e.t==='hand'||e.t==='bar'||(e.t==='winch'&&n.k==='drum')?'d'+e.id:null);if(k)un(ck,k)}}
   const g=new Map(),get=r=>{if(!g.has(r))g.set(r,{B:[],cs:[],ds:[],keys:[],ids:new Set()});return g.get(r)};
   for(const b of B){const o=get(f(b.k));o.B.push(b);o.keys.push(b.k);for(const m of b.mem)o.ids.add(m.id)}
   for(const c of cables){const o=get(f('c'+c.id));o.cs.push(c);for(const n of c.n)o.ids.add(n.e)}
-  for(const [k] of par)if(k[0]==='d'){const e=E(+k.slice(1)),o=get(f(k));o.keys.push(k);o.ds.push({t:e.t,e})}
+  for(const [k] of par)if(k[0]==='d'){const e=E(+k.slice(1)),o=get(f(k));o.keys.push(k);o.ds.push({t:e.t==='winch'?'winch':'hand',e})}
   return[...g.values()].filter(o=>o.B.length||o.ds.length).map(o=>(o.key=o.keys.sort().join(','),o))}
 const moveB=(b,d)=>{for(const m of b.mem)m.y+=d};
 const moveD=(D,d)=>{if(D.t==='hand'){D.e.x+=d*D.u.x;D.e.y+=d*D.u.y}else D.e.th=(D.e.th||0)+d};
@@ -310,6 +314,7 @@ function addPiece(t){push();endSim();const c=centerW(),x=Math.round(c.x/10)*10;l
   if(t==='fix')e=add({t:'pulley',x,y:200,r:60,fixed:true});
   else if(t==='mov')e=add({t:'pulley',x,y:Math.max(400,Math.round(c.y/10)*10),r:60,fixed:false,m:20});
   else if(t==='load')e=add({t:'load',x,y:Math.max(400,Math.round(c.y/10)*10),m:20});
+  else if(t==='bar')e=add({t:'bar',x,y:Math.max(700,Math.round(c.y/10)*10),w:260});
   else e=add({t:'winch',x,y:250,r1:t==='dif'?120:80,r2:t==='dif'?80:0,R:350,th:0});
   sel={t:'el',id:e.id};refresh()}
 function delSel(){if(!sel)return;push();endSim();
@@ -323,7 +328,7 @@ const toS=p=>({x:p.x*view.s+view.x,y:p.y*view.s+view.y});
 const toW=p=>({x:(p.x-view.x)/view.s,y:(p.y-view.y)/view.s});
 function resize(){const r=stage.getBoundingClientRect();dpr=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;dirty=true}
 function fit(){let x0=1e9,x1=-1e9,y0=-60,y1=FLOOR+40;
-  for(const e of els){const r=e.t==='pulley'?e.r:e.t==='winch'?Math.max(e.R,e.r1):e.t==='load'?100:30;x0=Math.min(x0,e.x-r);x1=Math.max(x1,e.x+r)}
+  for(const e of els){const r=e.t==='pulley'?e.r:e.t==='winch'?Math.max(e.R,e.r1):e.t==='load'?100:e.t==='bar'?e.w/2+40:30;x0=Math.min(x0,e.x-r);x1=Math.max(x1,e.x+r)}
   if(x0>x1){x0=0;x1=1000}const s=Math.min((W-60)/(x1-x0),(H-90)/(y1-y0));view.s=Math.max(.05,Math.min(3,s));view.x=W/2-(x0+x1)/2*view.s;view.y=40-y0*view.s;dirty=true}
 function zoom(f,px=W/2,py=H/2){const w=toW({x:px,y:py});view.s=Math.max(.05,Math.min(4,view.s*f));view.x=px-w.x*view.s;view.y=py-w.y*view.s;dirty=true}
 
@@ -467,6 +472,14 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
     k.F.on();rod(k.x,y0,ql.y);ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(2*px,4);ctx.beginPath();ctx.arc(k.x,ql.y+(up?-6:6),7,0,TAU);ctx.stroke();ctx.restore()}}
   for(const g of grpAll()){const cs=stacks(g);if(!cs.length)continue;cs[0].F.on();for(const c of cs)strap(c);ctx.restore()}
   for(const e of els)if(e.t==='winch'){winchStand(e);crank(e,isSel(e))}
+  // tiradores: barra metálica con asa roja
+  for(const e of els)if(e.t==='bar'){const u=handDir(e),hw=e.w/2,th=Math.max(8*px,16);bar(e.x-hw,e.y,e.x+hw,e.y,th);
+    for(const c of cables)c.n.forEach((n,i)=>{if(n.e===e.id&&(i===0||i===c.n.length-1)){ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(2*px,3);ctx.beginPath();ctx.arc(e.x+(n.off||0),e.y,th*.45,0,TAU);ctx.stroke()}});
+    const gw=Math.min(hw*.7,Math.max(40*px,60)),gr=ctx.createLinearGradient(0,e.y-th,0,e.y+th);gr.addColorStop(0,'#e8656a');gr.addColorStop(1,'#a3171d');
+    const gy=e.y+(u&&u.y<0?-th*1.6:th*1.6);ctx.fillStyle=gr;ctx.beginPath();ctx.roundRect(e.x-gw/2,gy-th*.6,gw,th*1.2,th*.6);ctx.fill();ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(3*px,5);ctx.beginPath();ctx.moveTo(e.x-gw/2+th*.3,e.y);ctx.lineTo(e.x-gw/2+th*.3,gy);ctx.moveTo(e.x+gw/2-th*.3,e.y);ctx.lineTo(e.x+gw/2-th*.3,gy);ctx.stroke();
+    if(isSel(e)){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.strokeRect(e.x-hw-8*px,e.y-th*2.4,e.w+16*px,th*4.8)}
+    if(u){const r=th*2,L=60*px,x0=e.x+u.x*r,y0=gy+u.y*r*.4,x2=x0+u.x*L,y2=y0+u.y*L;ctx.strokeStyle=red;ctx.lineWidth=4*px;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x2,y2);
+      const hx=-u.y,hy=u.x,k=12*px;ctx.moveTo(x2-u.x*k+hx*k*.6,y2-u.y*k+hy*k*.6);ctx.lineTo(x2,y2);ctx.lineTo(x2-u.x*k-hx*k*.6,y2-u.y*k-hy*k*.6);ctx.stroke()}}
   // anclajes y manos
   for(const e of els){if(e.t==='anchor'){ctx.fillStyle=ink;ctx.beginPath();ctx.moveTo(e.x-14,e.y);ctx.lineTo(e.x+14,e.y);ctx.lineTo(e.x,e.y+16);ctx.fill()}
     if(e.t==='hand'){const u=handDir(e),r=Math.max(10*px,14);ctx.fillStyle=red;ctx.beginPath();ctx.arc(e.x,e.y,r,0,TAU);ctx.fill();
@@ -477,8 +490,9 @@ function draw(){const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rop
   ctx.font=`600 ${14*px}px Barlow`;ctx.textBaseline='middle';
   for(const e of els){if(e.t==='anchor')continue;let x=e.x,y=e.y,t=nm.get(e.id);ctx.textAlign='left';
     if(e.t==='pulley'){x+=e.r*.7+6*px;y-=e.r*.7+6*px}else if(e.t==='winch'){x+=e.r1*.7+6*px;y-=e.r1*.7+6*px}else if(e.t==='load'){x+=boxW(e)/2+8*px;y+=20+boxH(e)/2}
+    else if(e.t==='bar'){const u=handDir(e);x+=u&&u.x>.5?-14*px:16*px;y+=u&&u.y<-.5?-60*px:48*px;if(u&&u.x>.5)ctx.textAlign='right';const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,0)+' N';kgL(x,y,a.F)}}
     else if(e.t==='hand'){x+=18*px;const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,0)+' N';kgL(x,y,a.F)}}
-    ctx.fillStyle=e.t==='hand'?red:mute;ctx.fillText(t,x,y)}
+    ctx.fillStyle=e.t==='hand'||e.t==='bar'?red:mute;ctx.fillText(t,x,y)}
   for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,0)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
   drawTensions();drawSupports();drawLabels();
@@ -523,7 +537,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       r.appendChild(btn('Cambiar sentido','',()=>{push();endSim();n.s*=-1;refresh()}));
       r.appendChild(btn('Quitar','',()=>{push();endSim();c.n.splice(i,1);refresh()}));body.appendChild(r)});
     g.appendChild(btn('Eliminar cuerda','',delSel));body.appendChild(g);return}
-  $('selName').textContent=(e.t==='pulley'?(e.fixed?'Polea fija ':'Polea móvil '):e.t==='load'?'Carga ':e.t==='winch'?(e.r2>0?'Torno diferencial ':'Torno '):e.t==='hand'?'':'')+nm.get(e.id);
+  $('selName').textContent=(e.t==='pulley'?(e.fixed?'Polea fija ':'Polea móvil '):e.t==='load'?'Carga ':e.t==='winch'?(e.r2>0?'Torno diferencial ':'Torno '):e.t==='hand'||e.t==='bar'?'':'')+nm.get(e.id);
   if(e.t==='pulley'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Tipo de polea"><button>Fija</button><button>Móvil</button></div>';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
     const setF=v=>{push();endSim();for(const x of els)if(x.t==='pulley'&&x.grp===e.grp)x.fixed=v;refresh()};bf.onclick=()=>setF(true);bm.onclick=()=>setF(false);body.appendChild(s);
@@ -541,6 +555,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(e.t==='winch'){body.appendChild(field(e.r2>0?'Radio del tambor grande r₁ (mm)':'Radio del tambor r (mm)',e.r1,20,400,1,v=>e.r1=v));
     if(e.r2>0)body.appendChild(field('Radio del tambor pequeño r₂ (mm)',e.r2,10,395,1,v=>e.r2=Math.min(v,e.r1-5)));
     body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,2,v=>e.R=v))}
+  if(e.t==='bar'){body.appendChild(field('Anchura (mm)',e.w,80,1000,2,v=>e.w=v));const p=document.createElement('p');p.className='empty';p.textContent='Engancha aquí varias cuerdas (empieza o termina el trazo sobre la barra). Arrástralo para tirar de todas a la vez.';body.appendChild(p)}
   if(e.t==='hand'){const p=document.createElement('p');p.className='empty';p.textContent='Arrástrala para tirar de la cuerda. Para cambiar la dirección en la que tira, borra la cuerda y dibújala de nuevo.';body.appendChild(p)}
   g.appendChild(btn('Eliminar','',delSel));body.appendChild(g)}
 
@@ -548,12 +563,13 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
 function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
   let per=0;for(let i=1;i<pts.length;i++)per+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
   const p0=pts[0],pn=pts[pts.length-1],closed=Math.hypot(pn.x-p0.x,pn.y-p0.y)<Math.max(30/view.s,per*.2)&&per>60/view.s;
-  if(closed&&!hitAttach(p0,true)){const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cy=pts.reduce((s,p)=>s+p.y,0)/pts.length,ds=pts.map(p=>Math.hypot(p.x-cx,p.y-cy)),m=ds.reduce((a,b)=>a+b,0)/ds.length,sd=Math.sqrt(ds.reduce((s,d)=>s+(d-m)**2,0)/ds.length);
+  if(closed&&!hitAttach(p0,true)&&!els.some(e=>e.t==='hand'&&Math.hypot(p0.x-e.x,p0.y-e.y)<22/view.s)){const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cy=pts.reduce((s,p)=>s+p.y,0)/pts.length,ds=pts.map(p=>Math.hypot(p.x-cx,p.y-cy)),m=ds.reduce((a,b)=>a+b,0)/ds.length,sd=Math.sqrt(ds.reduce((s,d)=>s+(d-m)**2,0)/ds.length);
     push();endSim();
     if(sd/m<.13){const r=Math.max(20,Math.round(m/5)*5);sel={t:'el',id:add({t:'pulley',x:Math.round(cx),y:Math.round(cy),r,fixed:cy<500,m:0}).id};toast('Polea '+(cy<500?'fija':'móvil')+' de Ø'+r*2+' mm')}
     else{const x0=Math.min(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y));sel={t:'el',id:add({t:'load',x:Math.round(cx),y:Math.round(y0-20),m:20}).id};toast('Carga de 20 kg')}
     refresh();return}
-  const A=hitAttach(p0),Z=hitAttach(pn),runs=[];
+  const tolH=Math.max(22,20)/view.s,H=els.find(e=>e.t==='hand'&&Math.hypot(p0.x-e.x,p0.y-e.y)<tolH);
+  const A=H?{e:H.id,k:'hook'}:hitAttach(p0),Z=hitAttach(pn),runs=[];
   // cada punto del trazo (remuestreado) se asigna a la polea cuyo borde tiene más cerca; una polea queda rodeada solo si el trazo gira a su alrededor
   const st=6/view.s,R=[pts[0]];for(const p of pts)if(Math.hypot(p.x-R[R.length-1].x,p.y-R[R.length-1].y)>=st)R.push(p);
   const N=R.length,hd=R.map((p,i)=>i<N-1?Math.atan2(R[i+1].y-p.y,R[i+1].x-p.x):0),PL=els.filter(e=>e.t==='pulley');
@@ -571,14 +587,21 @@ function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
   push();endSim();
   const mk=(h,p,first)=>{if(h){if(h.k==='new-anchor')return{e:add({t:'anchor',x:Math.round(p.x),y:0}).id,k:'hook'};if(h.k==='drum'){const w=E(h.e);let d=1,side=Math.sign(p.x-w.x)||1;
         if(w.r2>0){const used=cables.filter(c=>c.n.some(n=>n.e===w.id&&n.k==='drum')).flatMap(c=>c.n.filter(n=>n.e===w.id&&n.k==='drum'));d=used.some(n=>n.d===1)&&!used.some(n=>n.d===2)?2:used.length?1:(Math.abs(Math.hypot(p.x-w.x,p.y-w.y)-w.r2)<Math.abs(Math.hypot(p.x-w.x,p.y-w.y)-w.r1)?2:1);side=d===1?-1:1}
-        return{e:w.id,k:'drum',d,side}}return{e:h.e,k:'hook'}}
+        return{e:w.id,k:'drum',d,side}}return h.off!=null?{e:h.e,k:'hook',off:h.off}:{e:h.e,k:'hook'}}
     return{e:add({t:'hand',x:Math.round(p.x),y:Math.round(p.y)}).id,k:'hook'}};
+  // si el trazo empieza en una mano, la cuerda de esa mano sigue desde allí (la mano desaparece)
+  if(H){const c=cables.find(c=>c.n[0].e===H.id||c.n[c.n.length-1].e===H.id);if(c){
+      if(c.n[0].e===H.id)c.n=c.n.reverse().map(n=>n.k==='wrap'?{...n,s:-n.s}:n);
+      c.n.pop();if(runs.length&&c.n[c.n.length-1].e===runs[0].e)runs.shift();
+      c.n.push(...runs.map(r=>({e:r.e,k:'wrap',s:r.s})),mk(Z,pn,false));els=els.filter(e=>e!==H);sel={t:'cable',id:c.id};refresh();
+      const a=analyzeAll();toast(a.ok?'Cuerda alargada':'Cuerda alargada. '+(a.msg||''));return}}
   const n=[mk(A,p0,true),...runs.map(r=>({e:r.e,k:'wrap',s:r.s})),mk(Z,pn,false)];
   const c={id:nid++,n};cables.push(c);sel={t:'cable',id:c.id};refresh();
   const a=analyzeAll();toast(a.ok?'Cuerda creada':'Cuerda creada. '+(a.msg||''))}
 // ¿a qué se engancha un extremo de cuerda en el punto p?
 function hitAttach(p,onlyEl){const tol=22/view.s;
   for(const e of els){if(e.t==='winch'&&Math.hypot(p.x-e.x,p.y-e.y)<e.r1+tol)return{e:e.id,k:'drum'};}
+  for(const e of els)if(e.t==='bar'&&Math.abs(p.x-e.x)<e.w/2+tol&&Math.abs(p.y-e.y)<tol+12)return{e:e.id,k:'hook',off:Math.round(Math.max(-e.w/2,Math.min(e.w/2,p.x-e.x)))};
   for(const e of els){if(e.t==='anchor'&&Math.hypot(p.x-e.x,p.y-e.y)<tol)return{e:e.id,k:'hook'};
     if(e.t==='pulley'&&Math.hypot(p.x-e.x,p.y-e.y)<e.r*.75)return{e:e.id,k:'hook'};
     if(e.t==='load'&&Math.abs(p.x-e.x)<boxW(e)/2+tol&&p.y>e.y-tol&&p.y<e.y+20+boxH(e)+tol)return{e:e.id,k:'hook'}}
@@ -588,6 +611,7 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
 function hit(w){const tol=14/view.s;
   for(const l of labels){const b=labelBox(l);if(w.x>b.x&&w.x<b.x+b.w&&w.y>b.y&&w.y<b.y+b.h)return{e:l,k:'label'}}
   for(const e of els)if(e.t==='hand'&&Math.hypot(w.x-e.x,w.y-e.y)<tol+12/view.s)return{e,k:'hand'};
+  for(const e of els)if(e.t==='bar'&&Math.abs(w.x-e.x)<e.w/2+tol&&Math.abs(w.y-e.y)<tol+10)return{e,k:'hand'};
   for(const e of els)if(e.t==='winch'&&Math.hypot(w.x-e.x-Math.cos(e.th||0)*e.R,w.y-e.y-Math.sin(e.th||0)*e.R)<tol+16)return{e,k:'crank'};
   for(const e of els)if(e.t==='anchor'&&Math.hypot(w.x-e.x,w.y-e.y)<tol+10)return{e,k:'el'};
   for(const e of els)if(e.t==='pulley'&&Math.hypot(w.x-e.x,w.y-e.y)<e.r+tol)return{e,k:'el'};
@@ -645,6 +669,10 @@ const EX={
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:1},{e:l.id,k:'hook'}]})},
   dif(){const w=add({t:'winch',x:400,y:250,r1:120,r2:80,R:400,th:0}),p=add({t:'pulley',x:380,y:850,r:100,fixed:false,m:200});
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:-1},{e:p.id,k:'wrap',s:1},{e:w.id,k:'drum',d:2,side:1}]})},
+  tirador(){const f1=add({t:'pulley',x:300,y:200,r:60,fixed:true}),l1=add({t:'load',x:240,y:850,m:20}),
+      f3=add({t:'pulley',x:780,y:200,r:60,fixed:true}),a=add({t:'anchor',x:960,y:0}),m=add({t:'pulley',x:900,y:850,r:60,fixed:false,m:40}),b=add({t:'bar',x:540,y:650,w:440});
+    cables.push({id:nid++,n:[{e:l1.id,k:'hook'},{e:f1.id,k:'wrap',s:-1},{e:b.id,k:'hook',off:-180}]});
+    cables.push({id:nid++,n:[{e:a.id,k:'hook'},{e:m.id,k:'wrap',s:-1},{e:f3.id,k:'wrap',s:1},{e:b.id,k:'hook',off:180}]})},
   dos(){EX.movil();for(const e of els)e.x-=200;const w=add({t:'winch',x:900,y:300,r1:80,r2:0,R:300,th:0}),l=add({t:'load',x:980,y:900,m:50});
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:1},{e:l.id,k:'hook'}]})}};
 function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=null;endSim();EX[k]();refresh();fit()}
@@ -655,7 +683,7 @@ $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!s
 $('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
 $('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
 $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').onclick=fit;
-$('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');
+$('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');$('aBar').onclick=()=>addPiece('bar');
 $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
 $('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[];sel=null;endSim();refresh();toast('Lienzo vacío (Deshacer lo recupera)')};
 $('home').onclick=goHome;

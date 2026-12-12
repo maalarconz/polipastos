@@ -9,6 +9,8 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - El panel de la derecha tiene su propio desplazamiento, así que el lienzo no se mueve al bajar por los controles.
 - Dibuja a mano con el modo **✎ Dibujar** (tecla D): un círculo se convierte en una **polea** (fija si está cerca del techo, móvil si está más abajo), un rectángulo en una **carga**, y un trazo abierto en una **cuerda**.
 - Las cuerdas empiezan y terminan en un punto de enganche: el techo, una carga, el gancho de una polea (pulsa cerca de su centro) o el tambor de un torno. Si terminas el trazo en el aire, allí se pone la **mano** que tira. Al pasar alrededor de una polea, el lado por el que la rodeas decide por dónde va la cuerda.
+- **Alargar una cuerda**: en modo Dibujar, empieza un trazo sobre la mano de una cuerda ya hecha y sigue dibujando: puedes rodear más poleas o acabar en el tambor de un torno o en un tirador.
+- **+ Tirador**: una barra con asa donde enganchar varias cuerdas (empieza o termina el trazo sobre la barra). Al arrastrarla tira de todas a la vez; la F que se muestra es la suma. Ejemplo «Tirador: dos cuerdas a la vez».
 - Añade poleas fijas y móviles, cargas, **tornos** y **tornos diferenciales** desde el panel. Varias poleas pueden formar un mismo **bloque** («+ Polea en el mismo bloque»), como en los polipastos de varias poleas.
 - Calcula la **fuerza necesaria** para sostener la carga, la **ventaja mecánica** (P / F), cuánto sube la carga por cada metro de cuerda (o por vuelta de manivela) y la **tensión de cada cuerda**.
 - **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja en cualquier dirección o gira la manivela del torno. Las poleas giran con la cuerda.
