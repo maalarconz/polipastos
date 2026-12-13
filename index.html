@@ -141,6 +141,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <option value="movil">Polea fija + móvil (VM = 2)</option>
         <option value="poli4">Polipasto de 4 poleas (VM = 4)</option>
         <option value="vert">Polipasto con poleas en vertical (VM ≈ 4)</option>
+        <option value="paralelo">Polipasto con poleas en paralelo: 3 + 3 (VM = 6)</option>
         <option value="potencial">Polipasto potencial: 3 poleas móviles (VM = 8)</option>
         <option value="torno">Torno (VM = R / r)</option>
         <option value="dif">Torno diferencial (VM = 2R / (r₁ − r₂))</option>
@@ -695,7 +696,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
     if(isSel(e)){ctx.strokeStyle=out;ctx.lineWidth=4*px;ctx.strokeRect(e.x-w/2-6*px,e.y-6*px,w+12*px,h+26+12*px)}}
   // tornos
   for(const e of els)if(e.t==='winch')drum(e);
-  for(const e of els)if(e.t==='pulley')pulley(e,isSel(e));
+  for(const e of els.filter(e=>e.t==='pulley').sort((a,b)=>b.r-a.r))pulley(e,isSel(e));
   // cuerdas
   for(const c of cables){const p=path(c);if(!p)continue;const on=sel&&sel.t==='cable'&&sel.id===c.id;
     ctx.strokeStyle=on?out:rope;ctx.lineWidth=Math.max((on?5:3.5)*px,on?9:6);ctx.beginPath();
@@ -724,7 +725,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
         const hx=-u.y,hy=u.x,k=12*px;ctx.moveTo(x2-u.x*k+hx*k*.6,y2-u.y*k+hy*k*.6);ctx.lineTo(x2,y2);ctx.lineTo(x2-u.x*k-hx*k*.6,y2-u.y*k-hy*k*.6);ctx.stroke()}}}
   // etiquetas
   ctx.font=`600 ${14*px}px Barlow`;ctx.textBaseline='middle';
-  for(const e of els){if(e.t==='anchor'||e.t==='incline')continue;let x=e.x,y=e.y,t=nm.get(e.id);if(e.t==='lever'){const h=Math.max(110,(e.th||24)*4);x+=h*.6+12*px;y+=h-14*px}ctx.textAlign='left';
+  for(const e of els){if(e.t==='anchor'||e.t==='incline')continue;let x=e.x,y=e.y,t=nm.get(e.id);if(e.t==='pulley'){const C=coaxOf(e);if(C.length>1){if(C[0]!==e)continue;const ns=C.map(x=>nm.get(x.id)).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));t=ns.join('·')}}if(e.t==='lever'){const h=Math.max(110,(e.th||24)*4);x+=h*.6+12*px;y+=h-14*px}ctx.textAlign='left';
     if(e.t==='pulley'){x+=e.r*.7+6*px;y-=e.r*.7+6*px}else if(e.t==='winch'){x+=e.r1*.7+6*px;y-=e.r1*.7+6*px}else if(e.t==='load'){x+=boxW(e)/2+8*px;y+=20+boxH(e)/2}
     else if(e.t==='bar'&&barBody(e)){x+=e.w/2+14*px}
     else if(e.t==='bar'){const u=handDir(e);x+=u&&u.x>.5?-14*px:16*px;y+=u&&u.y<-.5?-60*px:48*px;if(u&&u.x>.5)ctx.textAlign='right';const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,1)+' N';kgL(x,y,a.F)}}
@@ -732,6 +733,10 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
     ctx.fillStyle=e.t==='hand'||(e.t==='bar'&&!barBody(e))?red:mute;ctx.fillText(t,x,y)}
   for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,1)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
+  // placa lateral translúcida de cada bloque de poleas en paralelo
+  for(const e of els)if(e.t==='pulley'){const C=coaxOf(e);if(C.length<2||C[0]!==e)continue;const w=e.r*1.08,h=e.r*1.38,P=[[0,-h],[w,-h*.5],[w,h*.5],[0,h],[-w,h*.5],[-w,-h*.5]];
+    ctx.save();ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(e.x+x,e.y+y):ctx.moveTo(e.x+x,e.y+y));ctx.closePath();ctx.fillStyle='rgba(150,160,172,.16)';ctx.fill();ctx.strokeStyle='rgba(93,106,121,.55)';ctx.lineWidth=Math.max(1.5*px,e.r*.03);ctx.stroke();
+    ctx.fillStyle='rgba(93,106,121,.55)';for(const [x,y] of [[0,-h*.72],[0,h*.72],[w*.7,0],[-w*.7,0]]){ctx.beginPath();ctx.arc(e.x+x,e.y+y,Math.max(3*px,e.r*.06),0,TAU);ctx.fill()}ctx.restore()}
   drawTensions();drawSupports();drawLabels();
   drawInk();
   // trazo a mano
@@ -796,6 +801,9 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     const addIn=(dx,dy,r)=>()=>{push();endSim();const n=add({t:'pulley',x:e.x+dx,y:e.y+dy,r,fixed:e.fixed,grp:e.grp,m:0});sel={t:'el',id:n.id};refresh()};
     const r2=Math.max(20,Math.round(e.r*.7/5)*5),col=stackOf(e);
     g.appendChild(btn('+ Al lado (mismo bloque)','',addIn(e.r*2+30,0,e.r)));
+    g.appendChild(btn('+ En paralelo (mismo bloque)','',()=>{push();endSim();const C=coaxOf(e),rmin=C.at(-1).r;let r=Math.round(rmin*.72/5)*5;
+      if(r<25){const k=C.length+1;C.forEach((x,i)=>x.r=Math.max(x.r,25+(k-1-i)*20));r=25}
+      const n=add({t:'pulley',x:e.x,y:e.y,r,fixed:e.fixed,grp:e.grp,m:0});sel={t:'el',id:n.id};refresh();toast('Polea en paralelo en el mismo eje: dibuja la cuerda rodeando el bloque una vez por cada polea')}));
     g.appendChild(btn('+ Debajo (mismo bloque)','',addIn(0,col.y1-e.y+col.rb+r2+25,r2)));
     if(col.y0-col.rt-r2-25-r2*1.3>40)g.appendChild(btn('+ Encima (mismo bloque)','',addIn(0,col.y0-e.y-col.rt-r2-25,r2)));
     if(els.some(x=>x!==e&&x.t==='pulley'&&x.grp===e.grp))g.appendChild(btn('Separar del bloque','',()=>{push();endSim();e.grp=e.id;refresh()}))}
@@ -845,6 +853,9 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
   g.appendChild(btn('Eliminar','',delSel));body.appendChild(g)}
 
 /* ---------- trazo a mano ---------- */
+// poleas en paralelo: varias poleas del mismo bloque en el mismo eje (concéntricas, de distinto diámetro)
+const coaxOf=e=>els.filter(x=>x.t==='pulley'&&x.grp===e.grp&&Math.abs(x.x-e.x)<1&&Math.abs(x.y-e.y)<1).sort((a,b)=>b.r-a.r);
+const coaxLead=e=>coaxOf(e)[0];
 function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
   let per=0;for(let i=1;i<pts.length;i++)per+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
   const p0=pts[0],pn=pts[pts.length-1],closed=Math.hypot(pn.x-p0.x,pn.y-p0.y)<Math.max(30/view.s,per*.2)&&per>60/view.s;
@@ -857,7 +868,7 @@ function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
   const A=H?{e:H.id,k:'hook'}:hitAttach(p0),Z=hitAttach(pn),runs=[];
   // cada punto del trazo (remuestreado) se asigna a la polea cuyo borde tiene más cerca; una polea queda rodeada solo si el trazo gira a su alrededor
   const st=6/view.s,R=[pts[0]];for(const p of pts)if(Math.hypot(p.x-R[R.length-1].x,p.y-R[R.length-1].y)>=st)R.push(p);
-  const N=R.length,hd=R.map((p,i)=>i<N-1?Math.atan2(R[i+1].y-p.y,R[i+1].x-p.x):0),PL=els.filter(e=>e.t==='pulley');
+  const N=R.length,hd=R.map((p,i)=>i<N-1?Math.atan2(R[i+1].y-p.y,R[i+1].x-p.x):0),PL=els.filter(e=>e.t==='pulley'&&coaxLead(e)===e);
   const own=R.map(p=>{let best=null,bd=1e9;for(const e of PL){const d=Math.hypot(p.x-e.x,p.y-e.y),g=Math.abs(d-e.r);if(d<e.r+tol&&g<bd){bd=g;best=e}}return best});
   for(const e of PL){let i=0;while(i<N){if(own[i]!==e){i++;continue}let j=i;while(j+1<N&&(own[j+1]===e||(own[j+2]===e&&own[j+1]!==null&&false)||(j+2<N&&own[j+1]==null&&own[j+2]===e)))j++;
       // giro neto del trazo entre la entrada y la salida (robusto al temblor de la mano); el sentido sale del ángulo barrido alrededor del eje
@@ -868,7 +879,11 @@ function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
       const atA=i<=1&&A&&A.e===e.id&&A.k==='hook',atZ=j>=N-2&&Z&&Z.e===e.id&&Z.k==='hook';
       if(turn&&!atA&&!atZ){const half=cum.find(c=>Math.abs(c[1])>=Math.abs(sw)/2);runs.push({i:half?half[0]:(i+j)/2,e:e.id,s:sw>0?-1:1})}
       i=j+1}}
-  runs.sort((a,b)=>a.i-b.i);for(let k=runs.length-1;k>0;k--)if(runs[k].e===runs[k-1].e)runs.splice(k,1);// la misma polea dos veces seguidas es un mismo giroif(!runs.length&&(!A||!Z)){toast('Una cuerda debe rodear alguna polea o ir de un enganche a otro');return}
+  runs.sort((a,b)=>a.i-b.i);for(let k=runs.length-1;k>0;k--)if(runs[k].e===runs[k-1].e)runs.splice(k,1);
+  // en un bloque en paralelo, cada pasada de la cuerda va a otra polea del eje: de la pequeña a la grande hacia el extremo libre (así los tramos no se cruzan)
+  {const rev=!!Z&&!A&&!H,used=new Set(cables.flatMap(c=>c.n.filter(n=>n.k==='wrap').map(n=>n.e))),seen=new Map(),order=rev?runs.slice().reverse():runs;
+    for(const r of order){const C=coaxOf(E(r.e));if(C.length<2)continue;const asc=C.slice().reverse(),k=seen.get(r.e)||0;seen.set(r.e,k+1);
+      const free=asc.filter(x=>!used.has(x.id)),pick=free[0]||asc[Math.min(k,asc.length-1)];used.add(pick.id);r.e=pick.id}}// la misma polea dos veces seguidas es un mismo giroif(!runs.length&&(!A||!Z)){toast('Una cuerda debe rodear alguna polea o ir de un enganche a otro');return}
   push();endSim();
   const mk=(h,p,first)=>{if(h){if(h.k==='new-anchor')return{e:add({t:'anchor',x:Math.round(p.x),y:0}).id,k:'hook'};if(h.k==='drum'){const w=E(h.e);let d=1,side=Math.sign(p.x-w.x)||1;
         if(w.r2>0){const used=cables.filter(c=>c.n.some(n=>n.e===w.id&&n.k==='drum')).flatMap(c=>c.n.filter(n=>n.e===w.id&&n.k==='drum'));d=used.some(n=>n.d===1)&&!used.some(n=>n.d===2)?2:used.length?1:(Math.abs(Math.hypot(p.x-w.x,p.y-w.y)-w.r2)<Math.abs(Math.hypot(p.x-w.x,p.y-w.y)-w.r1)?2:1);side=d===1?-1:1}
@@ -994,6 +1009,9 @@ const EX={
   vert(){const f1=add({t:'pulley',x:300,y:200,r:80,fixed:true}),f2=add({t:'pulley',x:300,y:355,r:50,fixed:true,grp:f1.grp}),
       m1=add({t:'pulley',x:300,y:720,r:50,fixed:false,m:0}),m2=add({t:'pulley',x:300,y:875,r:80,fixed:false,grp:m1.grp,m:60}),h=add({t:'hand',x:620,y:1150});
     cables.push({id:nid++,n:[{e:f2.id,k:'hook'},{e:m1.id,k:'wrap',s:-1},{e:f2.id,k:'wrap',s:-1},{e:m2.id,k:'wrap',s:-1},{e:f1.id,k:'wrap',s:-1},{e:h.id,k:'hook'}]})},
+  paralelo(){const f1=add({t:'pulley',x:500,y:220,r:100,fixed:true}),f2=add({t:'pulley',x:500,y:220,r:75,fixed:true,grp:f1.grp}),f3=add({t:'pulley',x:500,y:220,r:50,fixed:true,grp:f1.grp}),
+      m1=add({t:'pulley',x:500,y:800,r:100,fixed:false,m:120}),m2=add({t:'pulley',x:500,y:800,r:75,fixed:false,grp:m1.grp,m:0}),m3=add({t:'pulley',x:500,y:800,r:50,fixed:false,grp:m1.grp,m:0}),h=add({t:'hand',x:900,y:1100});
+    cables.push({id:nid++,n:[{e:f1.id,k:'hook'},{e:m3.id,k:'wrap',s:-1},{e:f3.id,k:'wrap',s:-1},{e:m2.id,k:'wrap',s:-1},{e:f2.id,k:'wrap',s:-1},{e:m1.id,k:'wrap',s:-1},{e:f1.id,k:'wrap',s:-1},{e:h.id,k:'hook'}]})},
   potencial(){const a3=add({t:'anchor',x:200,y:0}),m3=add({t:'pulley',x:260,y:450,r:60,fixed:false,m:0}),f=add({t:'pulley',x:380,y:150,r:60,fixed:true}),h=add({t:'hand',x:440,y:850}),
       a2=add({t:'anchor',x:140,y:0}),m2=add({t:'pulley',x:200,y:750,r:60,fixed:false,m:0}),a1=add({t:'anchor',x:80,y:0}),m1=add({t:'pulley',x:140,y:1050,r:60,fixed:false,m:80});
     cables.push({id:nid++,n:[{e:a3.id,k:'hook'},{e:m3.id,k:'wrap',s:1},{e:f.id,k:'wrap',s:-1},{e:h.id,k:'hook'}]});
