@@ -565,7 +565,7 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
     const rx=o.p.x-e.x,ry=o.p.y-e.y,rl=Math.hypot(rx,ry),er={x:rx/(rl||1),y:ry/(rl||1)};let n={x:-er.y,y:er.x};const un=u.x*n.x+u.y*n.y;if(un<0)n={x:-n.x,y:-n.y};
     const Fy=Math.abs(un)*Math.abs(v),ue=u.x*er.x+u.y*er.y,Fx=ue*Math.abs(v),phi=Math.acos(Math.min(1,Math.abs(un)))*180/Math.PI;
     ctx.save();ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1.5*px;ctx.setLineDash([6*px,5*px]);ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(o.p.x,o.p.y);ctx.stroke();ctx.setLineDash([]);ctx.restore();
-    if(rl>60){const off=-1,mx=(e.x+o.p.x)/2-n.x*16*px,my=(e.y+o.p.y)/2-n.y*16*px;ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tx='d = '+fmtL(rl),tw=ctx.measureText(tx).width+8*px;
+    if(rl>5){const off=-1,mx=(e.x+o.p.x)/2-n.x*16*px,my=(e.y+o.p.y)/2-n.y*16*px;ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tx='d = '+fmtL(rl),tw=ctx.measureText(tx).width+8*px;
       ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,mx,my);hotAdd({x:mx-tw/2,y:my-9*px,w:tw,h:18*px},toU(rl),x=>levSetDist(e,fi,Math.max(0,x*LU[lenU]/1000)),LD[lenU])}
     // componentes (solo si la fuerza no es perpendicular)
     const comp=phi>.5&&rl>1;
@@ -845,8 +845,8 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
         s.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',(f.u==='kg'?'kg':'N')===b.textContent);b.onclick=()=>{push();f.u=b.textContent==='kg'?'kg':undefined;dirty=true;selPanel(names())}});box.appendChild(s)}
       if(!(isF&&f.auto)){const kg=!isF&&f.u==='kg';box.appendChild(field(kg?'Valor (kg)':'Valor (N)',kg?Math.round(f.v/G*100)/100:f.v,0,kg?300:3000,.1,v=>{f.v=kg?v*G:v;upd()}))}
       box.appendChild(adv(field('Dirección (°; 90 = hacia abajo, 270 = hacia arriba)',f.dir,0,359,1,v=>{f.dir=((v%360)+360)%360;upd()})));
-      box.appendChild(field('Ángulo con la perpendicular a la recta del fulcro (°)',Math.round(levSolve(e,0)&&(()=>{const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180;return Math.acos(Math.min(1,Math.abs((-ry*Math.cos(a)+rx*Math.sin(a))/rl)))*180/Math.PI})()),0,89,1,v=>{levSetPhi(e,i,Math.max(0,Math.min(89.9,v)));upd()}));
-      box.appendChild(L('Distancia desde el extremo inicial',f.s*levLenTot(e),0,levLenTot(e),v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()}));body.appendChild(box)});
+      box.appendChild(adv(field('Ángulo con la perpendicular a la recta del fulcro (°)',Math.round(levSolve(e,0)&&(()=>{const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180;return Math.acos(Math.min(1,Math.abs((-ry*Math.cos(a)+rx*Math.sin(a))/rl)))*180/Math.PI})()),0,89,1,v=>{levSetPhi(e,i,Math.max(0,Math.min(89.9,v)));upd()})));
+      box.appendChild(adv(L('Distancia desde el extremo inicial',f.s*levLenTot(e),0,levLenTot(e),v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()})));body.appendChild(box)});
     const info=document.createElement('div');info.id='levInfo';body.appendChild(info);levInfo(e);
     const p=document.createElement('p');p.className='empty';p.textContent='Arrastra la palanca para girarla, el soporte para moverla, los puntos de las fuerzas para cambiarlos de sitio y (con la palanca seleccionada) los puntos azules para darle forma. Con Dibujar puedes atarle cuerdas.';body.appendChild(p);
     g.appendChild(btn('+ Fuerza','',()=>{push();e.f.push({s:.9,kind:'F',v:100,dir:90,auto:!e.f.some(f=>f.kind==='F'&&f.auto)});refresh();selPanel(names())}));
