@@ -59,3 +59,5 @@ Una cuerda se engancha a una polea si termina sobre la polea o sobre su varilla/
 Colores: las fuerzas (F) en verde; los pesos (P) y las resistencias (R) en rojo. En la palanca, cada resistencia se puede introducir en N o en kg (el valor principal siempre es N, con los kg debajo); la distancia del fulcro al extremo inicial aparece como cota editable bajo la palanca; y las longitudes (en el lienzo y en el panel) se muestran en m, cm o mm según el selector «Unidades de longitud» de su panel (la elección se recuerda).
 
 El ángulo de cada vector de la palanca tiene signo: positivo si gira en sentido antihorario desde la perpendicular a la recta fulcro-punto y negativo en sentido horario (−45° es el simétrico de 45°).
+
+**Abrir un ejercicio desde la dirección**: guarda el fichero (💾 Guardar…) en la carpeta `ejercicios/` del repositorio, junto a `index.html`, por ejemplo `ejercicios/ejercicio3.json`. Después abre `https://maalarconz.github.io/polipastos/ejercicio3` (o `…/polipastos/?ejercicio3`) y se carga solo. La primera forma funciona gracias a `404.html`, que redirige a la segunda. Hay un fichero de muestra: `…/polipastos/ejemplo`.

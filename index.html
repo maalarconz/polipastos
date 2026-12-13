@@ -1130,6 +1130,11 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
 
 // al abrir o refrescar la página: lienzo en blanco y modo básico
 refresh();
+// ?ejercicioX (o ?f=ejercicioX) abre ejercicios/ejercicioX.json (carpeta junto a index.html); 404.html convierte /polipastos/ejercicioX en ?ejercicioX
+(async()=>{const q=new URLSearchParams(location.search);let n=q.get('f')||q.get('ejercicio')||(location.search.length>1&&!location.search.includes('=')?decodeURIComponent(location.search.slice(1)):'');
+  n=(n||'').trim().replace(/\.json$/i,'');if(!n)return;if(!/^[\w\-. áéíóúñüÁÉÍÓÚÑÜ]+$/.test(n)||n.includes('..')){toast('Nombre de ejercicio no válido');return}
+  for(const u of ['ejercicios/'+encodeURIComponent(n)+'.json']){try{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)continue;const t=await r.text();JSON.parse(t);load(t);undoStack.length=0;fit();toast('Ejercicio «'+n+'» cargado');return}catch(e){}}
+  toast('No se encontró el ejercicio «'+n+'»')})();
 resize();ui();requestAnimationFrame(frame);
 if(location.hash==='#test')window.__t={toS,get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
 }

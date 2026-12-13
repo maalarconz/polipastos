@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Polipastos</title>
+<script>
+// GitHub Pages: /polipastos/ejercicioX no existe, así que se redirige a /polipastos/?ejercicioX y la página abre ejercicios/ejercicioX.json
+(function(){var p=location.pathname.split('/').filter(Boolean),base='/';
+  if(/\.github\.io$/.test(location.hostname)&&p.length){base='/'+p.shift()+'/'}
+  var n=p.join('/').replace(/\.json$/i,'');location.replace(base+(n?'?'+encodeURIComponent(decodeURIComponent(n)):''));})();
+</script></head><body></body></html>
