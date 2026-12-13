@@ -525,8 +525,11 @@ function levSetDist(e,i,dm){const f=e.f[i],P0=levPt(e,f.s),want=dm*1000,side=Mat
   if(best&&best.err<5)f.s=best.s;else toast('Esa distancia no cabe en la palanca')}
 // ángulo del vector con la perpendicular a la recta fulcro-punto (0° = perpendicular)
 function levSetPhi(e,i,deg){const f=e.f[i],p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,er={x:rx/rl,y:ry/rl},a=f.dir*Math.PI/180,u={x:Math.cos(a),y:Math.sin(a)};let n={x:-er.y,y:er.x};if(u.x*n.x+u.y*n.y<0)n={x:-n.x,y:-n.y};
-  const side=(n.x*u.y-n.y*u.x)>=0?1:-1,b=Math.atan2(n.y,n.x)+side*deg*Math.PI/180;f.dir=Math.round(((b*180/Math.PI)%360+360)%360*10)/10}
+  const b=Math.atan2(n.y,n.x)-deg*Math.PI/180;f.dir=Math.round(((b*180/Math.PI)%360+360)%360*10)/10}
 const levLenTot=e=>levLens(e).at(-1);
+// ángulo (con signo) del vector respecto a la perpendicular a la recta fulcro-punto: positivo = giro antihorario en pantalla
+function levPhi(e,f){const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180,u={x:Math.cos(a),y:Math.sin(a)};let n={x:ry/rl*-1,y:rx/rl};if(u.x*n.x+u.y*n.y<0)n={x:-n.x,y:-n.y};
+  const cr=n.x*u.y-n.y*u.x,dt=n.x*u.x+n.y*u.y;return -Math.atan2(cr,dt)*180/Math.PI}
 // cambia la longitud de un tramo; fulcro y fuerzas conservan su distancia desde el extremo inicial
 function levSetSeg(e,i,L){const T0=levLenTot(e),dF=levFs(e)*T0,ds=e.f.map(f=>f.s*T0),p=e.pts,a=p[i-1],b=p[i],l=Math.hypot(b.x-a.x,b.y-a.y)||1,k=L/l,dx=(b.x-a.x)*(k-1),dy=(b.y-a.y)*(k-1);
   for(let j=i;j<p.length;j++){p[j]={x:p[j].x+dx,y:p[j].y+dy}}const T=levLenTot(e);levKeep(e,Math.min(1,dF/T));e.f.forEach((f,j)=>f.s=Math.min(1,ds[j]/T))}
@@ -580,8 +583,8 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
       if(comp){ctx.strokeStyle=col;ctx.lineWidth=1.5*px;ctx.beginPath();ctx.arc(o.p.x,o.p.y,ra,a0,a0+d,d<0);ctx.stroke()}
       else{const q=10*px;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;
         const c1={x:o.p.x+n.x*q,y:o.p.y+n.y*q},c2={x:c1.x+er.x*q,y:c1.y+er.y*q},c3={x:o.p.x+er.x*q,y:o.p.y+er.y*q};ctx.beginPath();ctx.moveTo(c1.x,c1.y);ctx.lineTo(c2.x,c2.y);ctx.lineTo(c3.x,c3.y);ctx.stroke()}
-      const am=a0+d/2,tx=nf(phi,0)+'°',qx=o.p.x+Math.cos(am)*(ra+16*px)-(comp?0:er.x*30*px),qy=o.p.y+Math.sin(am)*(ra+16*px)-(comp?0:er.y*30*px);ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(tx).width+8*px;
-      ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(qx-tw/2,qy-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,qx,qy);hotAdd({x:qx-tw/2,y:qy-9*px,w:tw,h:18*px},phi,x=>levSetPhi(e,fi,Math.max(0,Math.min(89.9,x))))}
+      const am=a0+d/2,phS=-d*180/Math.PI,tx=nf(Math.abs(phS)<.5?0:phS,0)+'°',qx=o.p.x+Math.cos(am)*(ra+16*px)-(comp?0:er.x*30*px),qy=o.p.y+Math.sin(am)*(ra+16*px)-(comp?0:er.y*30*px);ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(tx).width+8*px;
+      ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(qx-tw/2,qy-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,qx,qy);hotAdd({x:qx-tw/2,y:qy-9*px,w:tw,h:18*px},Math.round(phS*10)/10,x=>levSetPhi(e,fi,Math.max(-89.9,Math.min(89.9,x))))}
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(o.p.x,o.p.y,7*px,0,TAU);ctx.fill();
     const lx=o.p.x+u.x*(L+16*px),ly=o.p.y+u.y*(L+16*px),al=Math.abs(u.x)<.35?'center':u.x>0?'left':'right';
     const kgU=!isF&&o.f.u==='kg',yl=ly+(Math.abs(u.x)<.35?u.y*6*px:0),rr=vlab(lx,yl,name.slice(0,1),name.slice(1),Math.abs(v),col,al);if(o!==S.auto){const ff=o.f;hotAdd(rr,Math.abs(v),x=>{ff.v=Math.max(0,x)})}
@@ -845,7 +848,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
         s.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',(f.u==='kg'?'kg':'N')===b.textContent);b.onclick=()=>{push();f.u=b.textContent==='kg'?'kg':undefined;dirty=true;selPanel(names())}});box.appendChild(s)}
       if(!(isF&&f.auto)){const kg=!isF&&f.u==='kg';box.appendChild(field(kg?'Valor (kg)':'Valor (N)',kg?Math.round(f.v/G*100)/100:f.v,0,kg?300:3000,.1,v=>{f.v=kg?v*G:v;upd()}))}
       box.appendChild(adv(field('Dirección (°; 90 = hacia abajo, 270 = hacia arriba)',f.dir,0,359,1,v=>{f.dir=((v%360)+360)%360;upd()})));
-      box.appendChild(adv(field('Ángulo con la perpendicular a la recta del fulcro (°)',Math.round(levSolve(e,0)&&(()=>{const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180;return Math.acos(Math.min(1,Math.abs((-ry*Math.cos(a)+rx*Math.sin(a))/rl)))*180/Math.PI})()),0,89,1,v=>{levSetPhi(e,i,Math.max(0,Math.min(89.9,v)));upd()})));
+      box.appendChild(adv(field('Ángulo con la perpendicular a la recta del fulcro (°; negativo = sentido contrario)',Math.round(levPhi(e,f)),-89,89,1,v=>{levSetPhi(e,i,Math.max(-89.9,Math.min(89.9,v)));upd()})));
       box.appendChild(adv(L('Distancia desde el extremo inicial',f.s*levLenTot(e),0,levLenTot(e),v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()})));body.appendChild(box)});
     const info=document.createElement('div');info.id='levInfo';body.appendChild(info);levInfo(e);
     const p=document.createElement('p');p.className='empty';p.textContent='Arrastra la palanca para girarla, el soporte para moverla, los puntos de las fuerzas para cambiarlos de sitio y (con la palanca seleccionada) los puntos azules para darle forma. Con Dibujar puedes atarle cuerdas.';body.appendChild(p);
