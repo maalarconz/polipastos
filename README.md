@@ -46,7 +46,7 @@ Abre `index.html` en cualquier navegador moderno.
 
 Todas las fuerzas y tensiones se muestran con un decimal.
 
-**Básico / Avanzado** (arriba del panel): en Básico se ocultan + Torno diferencial, + Tirador, + Codo, Enderezar y los parámetros de la palanca que no se pueden cambiar con el ratón en el lienzo (grosor, longitud total, posición del fulcro, dirección en grados, y el ángulo y la distancia de cada fuerza, que se editan en el lienzo). La elección se recuerda.
+**Básico / Avanzado** (arriba del panel): en Básico se ocultan + Torno diferencial, + Tirador, + Codo, Enderezar y los parámetros de la palanca que no se pueden cambiar con el ratón en el lienzo (grosor, longitud total, posición del fulcro, dirección en grados, y el ángulo y la distancia de cada fuerza, que se editan en el lienzo). Al abrir o refrescar la página siempre se empieza en Básico y con el lienzo en blanco.
 
 **✍ Apuntes** (tecla E): escritura y dibujo a mano alzada sobre el lienzo, con cuatro colores, trazo fino o grueso, goma (borra el trazo que tocas), deshacer/rehacer (↶ ↷, Ctrl+Z / Ctrl+Y) y Borrar todo. Es incompatible con Dibujar: activar uno desactiva el otro.
 
