@@ -1107,11 +1107,10 @@ let isMaster=false;
 // devuelve 'master' (palabra de superusuario), 'temp' (palabra temporal de clave.json), 'cmd' (orden añadesuperusuario) o false
 async function isKey(t){try{t=(t||'').trim();if(!t||t.length>80||!(window.crypto&&crypto.subtle))return false;
   // «añadesuperusuario:palabra» (solo tras desbloquear con la palabra de superusuario): descarga clave.json con la huella de la palabra temporal
-  const m=t.match(/^a[ñn]adesuperusuario\s*:\s*(.*)$/i);
+  const m=t.match(/^a[ñn]adesuperusuario\s*:\s*(.+)$/i);
   if(m){const w=m[1].trim().toLowerCase();if(isMaster&&w&&w.length<=40){const salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join(''),hash=await sha(salt+':'+w);
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({salt,hash},null,1)],{type:'application/json'}));a.download='clave.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       toast('Descargado clave.json: súbelo a la raíz del repositorio (junto a index.html). La nueva palabra funcionará en cuanto GitHub lo publique, sin que nadie recargue.')}
-    else if(isMaster)toast('Escribe la nueva palabra después de los dos puntos (máx. 40 letras): no se crea ninguna clave en blanco');
     return 'cmd'}
   t=t.toLowerCase();if(t.length>40)return false;
   if(await sha(t)===KEY_H)return 'master';
