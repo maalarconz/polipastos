@@ -15,7 +15,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - **+ Tirador**: una barra con asa donde enganchar varias cuerdas (empieza o termina el trazo sobre la barra). Al arrastrarla tira de todas a la vez; la F que se muestra es la suma. Ejemplo «Tirador: dos cuerdas a la vez». Si le atas una cuerda con su propia mano (o un torno), el tirador pasa a ser una pieza libre colgada de las cuerdas y se tira de esa mano.
 - Añade poleas fijas y móviles, cargas, **tornos** y **tornos diferenciales** desde el panel. Varias poleas pueden formar un mismo **bloque** («+ Polea en el mismo bloque»), como en los polipastos de varias poleas.
 - Calcula la **fuerza necesaria** para sostener la carga, la **ventaja mecánica** (P / F), cuánto sube la carga por cada metro de cuerda (o por vuelta de manivela) y la **tensión de cada cuerda**.
-- **Simula** el movimiento: mantén pulsado «▲ Subir» / «▼ Bajar» (o las flechas del teclado), arrastra la mano roja en cualquier dirección o gira la manivela del torno. Al arrastrar una carga o una polea móvil, la mano no se mueve: así ajustas la longitud de la cuerda a la medida que quieras. Al mover el techo, una polea fija o un torno: las cargas y poleas móviles se recolocan para que ninguna cuerda cambie de longitud.
+- **Simula** el movimiento: arrastra la mano roja en cualquier dirección o gira la manivela del torno. Al arrastrar una carga o una polea móvil, la mano no se mueve: así ajustas la longitud de la cuerda a la medida que quieras. Al mover el techo, una polea fija o un torno: las cargas y poleas móviles se recolocan para que ninguna cuerda cambie de longitud.
 - Las **poleas fijas** se sujetan al techo o, si las colocas en la mitad de abajo del lienzo, **al suelo** (como los tornos). Las poleas giran con la cuerda.
 - Cada carga muestra su **vector peso** `P = m · g` en newtons.
 - La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa. Un bloque de varias poleas que no queda sostenido por igual se **inclina** hasta que su centro de gravedad queda bajo el punto que lo sujeta.
@@ -49,3 +49,5 @@ Todas las fuerzas y tensiones se muestran con un decimal.
 **Básico / Avanzado** (arriba del panel): en Básico se ocultan + Torno diferencial, + Tirador, + Codo, Enderezar y los parámetros de la palanca que no se pueden cambiar con el ratón en el lienzo (grosor, longitud total, posición del fulcro y dirección en grados). La elección se recuerda.
 
 **✍ Apuntes** (tecla E): escritura y dibujo a mano alzada sobre el lienzo, con cuatro colores, trazo fino o grueso, goma (borra el trazo que tocas), deshacer/rehacer (↶ ↷, Ctrl+Z / Ctrl+Y) y Borrar todo. Es incompatible con Dibujar: activar uno desactiva el otro.
+
+La masa propia de cada polea móvil (0 = polea ideal) se pone en el panel de esa polea al seleccionarla.

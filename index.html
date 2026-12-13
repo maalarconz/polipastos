@@ -112,17 +112,6 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
       </dl>
     </div>
 
-    <div class="card">
-      <h2>Simulación</h2>
-      <div class="grid2">
-        <button class="btn o" id="up" title="Mantén pulsado para tirar de la cuerda o girar el torno (tecla ↑)">▲ Subir</button>
-        <button class="btn" id="down" title="Mantén pulsado para soltar cuerda (tecla ↓)">▼ Bajar</button>
-      </div>
-      <div class="row"><button class="btn" id="home" style="flex:1" title="Devolver la carga a la posición de partida">Volver al inicio</button></div>
-      <div class="row"><label for="pmN">Masa de cada polea móvil (kg; 0 = poleas ideales)</label>
-        <input type="number" id="pmN" min="0" max="100" step="0.5"></div>
-    </div>
-
     <div class="card" id="selCard">
       <h2 id="selName">Selección</h2>
       <p class="empty" id="selEmpty">Toca una pieza o una cuerda para editarla.</p>
@@ -184,7 +173,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 const G=9.81,TAU=Math.PI*2,FLOOR=1500,KEY='polipastos-v1';
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
-let els=[],cables=[],nid=1,sel=null,pm=0,spd=100;// spd: velocidad fija de Subir/Bajar
+let els=[],cables=[],nid=1,sel=null,spd=100;// spd: velocidad fija de Subir/Bajar
 let view={x:0,y:0,s:.5},W=0,H=0,dpr=1,dirty=true;
 const vecs=[];let labels=[],labelMode=false,editing=null,showT=false;try{showT=localStorage.getItem('polipastos-tensiones')==='1'}catch(e){}
 let noSel=false,hold=0,undoStack=[],drawMode=false,stroke=null,an=null;
@@ -239,7 +228,7 @@ function handDir(h){let sx=0,sy=0,c0=null;for(const c of cables){const i=c.n.fin
 
 /* ---------- mecánica ---------- */
 function bodies(){const m=new Map();
-  for(const e of els){if(e.t==='pulley'&&!e.fixed){const k='g'+e.grp;if(!m.has(k))m.set(k,{k,mem:[],m:0});const b=m.get(k);b.mem.push(e);b.m+=(e.m||0)+pm}
+  for(const e of els){if(e.t==='pulley'&&!e.fixed){const k='g'+e.grp;if(!m.has(k))m.set(k,{k,mem:[],m:0});const b=m.get(k);b.mem.push(e);b.m+=(e.m||0)+(e.pm||0)}
     else if(e.t==='load')m.set('l'+e.id,{k:'l'+e.id,mem:[e],m:e.m||0});
     else if(e.t==='incline'&&cables.some(c=>c.n.some(n=>n.e===e.id)))m.set('i'+e.id,{k:'i'+e.id,mem:[e],m:e.m||0,inc:true})}
   return[...m.values()]}
@@ -343,7 +332,7 @@ const moveBX=(b,d)=>{for(const m of b.mem)m.x+=d};
 const moveBR=(b,d)=>{const cx=b.mem.reduce((s,e)=>s+e.x,0)/b.mem.length,cy=b.mem.reduce((s,e)=>s+e.y,0)/b.mem.length,c=Math.cos(d),n=Math.sin(d);
   for(const m of b.mem){const u=m.x-cx,v=m.y-cy;m.x=cx+u*c-v*n;m.y=cy+u*n+v*c;m.ang=(m.ang||0)+d}};
 // masa × altura del centro de gravedad del cuerpo: energía potencial = −g·Σ m·y
-function cgMY(b){if(b.inc||b.bar||b.lev)return 0;if(b.mem[0].t==='load')return b.m*b.mem[0].y;const B=grpBox(b.mem);return pm*b.mem.reduce((s,e)=>s+e.y,0)+B.m*B.F.W({x:B.cx,y:B.top+B.h/2}).y}
+function cgMY(b){if(b.inc||b.bar||b.lev)return 0;if(b.mem[0].t==='load')return b.m*b.mem[0].y;const B=grpBox(b.mem);return b.mem.reduce((s,e)=>s+(e.pm||0)*e.y,0)+B.m*B.F.W({x:B.cx,y:B.top+B.h/2}).y}
 function settle(dt){for(const M of mechs())settle1(settleCtx(M),dt);settleBars();settleStatic(dt)}
 // tirador libre: se desplaza en horizontal hasta que las cuerdas que tiran de él quedan en equilibrio
 function settleBars(){for(const a of ans){if(!a.ok||!a.B)continue;for(const b of a.B){if(!b.bar)continue;const e=b.mem[0],rows=a.rows,L0=rows.map(clen),Ts=rows.map(c=>a.T.get(c.id)||0),eps=1;
@@ -371,8 +360,8 @@ function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}endSim();refresh()}
 
 /* ---------- edición ---------- */
-const save=()=>JSON.stringify({els,cables,nid,pm,labels});
-function load(s){const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;pm=d.pm||0;sel=null;endSim();refresh()}
+const save=()=>JSON.stringify({els,cables,nid,labels});
+function load(s){const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();refresh()}
 function push(){undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
 function refresh(){dirty=true;an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
@@ -666,7 +655,7 @@ function supports(){const T=an?an.Tall:new Map(),f=new Map(),add=(e,x,y)=>{const
       if(q.k==='hook'&&!q.e.fixed&&q.y>q.e.y)return;
       if(i>0){const S=p.segs[i-1],[a,b]=u(S.p2,S.p1);add(q.e,t*a,t*b)}
       if(i<p.segs.length){const S=p.segs[i],[a,b]=u(S.p1,S.p2);add(q.e,t*a,t*b)}})}
-  const out=[];for(const g of grpAll())for(const c of stacks(g)){let x=0,y=0;for(const e of c.mem){const v=f.get(e);if(v){x+=v.x;y+=v.y}y+=pm*G}
+  const out=[];for(const g of grpAll())for(const c of stacks(g)){let x=0,y=0;for(const e of c.mem){const v=f.get(e);if(v){x+=v.x;y+=v.y}y+=(e.pm||0)*G}
     // fijas: el soporte aguanta cuerdas + peso de las poleas; móviles: la varilla transmite lo que sostienen las cuerdas menos ese peso
     out.push({c,F:Math.hypot(x,y)})}return out}
 function drawSupports(){if(!showT||!an)return;const px=1/view.s,col='#5d6a79';ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
@@ -697,7 +686,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
     if(B.m>0){for(const c of cs)rod(c.x,c.b,B.top);crate(B.x0,B.top,B.w,B.h,B.m);const v=B.F.W({x:B.cx,y:B.top+B.h});vecs.push([v.x,v.y,B.m*G,0])}
     else{for(const c of cs)hook(c.x,c.b,Math.max(30,c.rb*.6));
       if(cs.length>1){ctx.strokeStyle='#7d8894';ctx.lineWidth=Math.max(3*px,8);ctx.beginPath();cs.forEach((c,i)=>i?ctx.lineTo(c.x,c.b):ctx.moveTo(c.x,c.b));ctx.stroke()}}
-    ctx.restore();if(pm>0)vecs.push([B.F.W({x:B.x0+B.w+14,y:0}).x,g.reduce((s,e)=>s+e.y,0)/g.length,pm*G*g.length,0])}
+    ctx.restore();{const gm=g.reduce((s,e)=>s+(e.pm||0),0);if(gm>0)vecs.push([B.F.W({x:B.x0+B.w+14,y:0}).x,g.reduce((s,e)=>s+e.y,0)/g.length,gm*G,0])}}
   for(const e of els)if(e.t==='incline')drawRamp(e,isSel(e));
   for(const e of els)if(e.t==='lever')drawLever(e,isSel(e));
   // cargas
@@ -803,7 +792,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
     const setF=v=>{push();endSim();for(const x of els)if(x.t==='pulley'&&x.grp===e.grp)x.fixed=v;refresh()};bf.onclick=()=>setF(true);bm.onclick=()=>setF(false);body.appendChild(s);
     body.appendChild(field('Diámetro (mm)',e.r*2,40,800,2,v=>e.r=v/2));
-    if(!e.fixed)body.appendChild(field('Carga que cuelga del bloque (kg)',e.m||0,0,500,.5,v=>e.m=v));
+    if(!e.fixed){body.appendChild(field('Masa de esta polea (kg; 0 = polea ideal)',e.pm||0,0,100,.5,v=>e.pm=Math.max(0,v)));body.appendChild(field('Carga que cuelga del bloque (kg)',e.m||0,0,500,.5,v=>e.m=v))}
     const addIn=(dx,dy,r)=>()=>{push();endSim();const n=add({t:'pulley',x:e.x+dx,y:e.y+dy,r,fixed:e.fixed,grp:e.grp,m:0});sel={t:'el',id:n.id};refresh()};
     const r2=Math.max(20,Math.round(e.r*.7/5)*5),col=stackOf(e);
     g.appendChild(btn('+ Al lado (mismo bloque)','',addIn(e.r*2+30,0,e.r)));
@@ -1061,9 +1050,6 @@ $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').on
 $('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');$('aBar').onclick=()=>addPiece('bar');$('aInc').onclick=()=>addPiece('incline');$('aLev').onclick=()=>addPiece('lever');
 $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
 $('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[];sel=null;endSim();refresh();toast('Lienzo vacío (Deshacer lo recupera)')};
-$('home').onclick=goHome;
-$('pmN').value=pm;$('pmN').onchange=e=>{push();pm=Math.max(0,+e.target.value||0);endSim();refresh()};
-for(const [id,d] of[['up',1],['down',-1]]){const b=$(id);b.addEventListener('pointerdown',()=>{hold=d});for(const t of['pointerup','pointerleave','pointercancel'])b.addEventListener(t,()=>{hold=0})}
 /* guardar en fichero: oculto hasta escribir la palabra clave en una etiqueta (solo se guarda su huella SHA-256, nunca la palabra en claro) */
 const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
 async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
