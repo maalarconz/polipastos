@@ -51,3 +51,5 @@ Todas las fuerzas y tensiones se muestran con un decimal.
 **✍ Apuntes** (tecla E): escritura y dibujo a mano alzada sobre el lienzo, con cuatro colores, trazo fino o grueso, goma (borra el trazo que tocas), deshacer/rehacer (↶ ↷, Ctrl+Z / Ctrl+Y) y Borrar todo. Es incompatible con Dibujar: activar uno desactiva el otro.
 
 La masa propia de cada polea móvil (0 = polea ideal) se pone en el panel de esa polea al seleccionarla.
+
+Una cuerda se engancha a una polea si termina sobre la polea o sobre su varilla/gancho. Si ya quedó una mano suelta junto a una polea móvil, una carga o el techo, basta con arrastrarla (o tocarla) encima para que la cuerda se enganche y la mano desaparezca.

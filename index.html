@@ -894,6 +894,8 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
   for(const e of els)if(e.t==='bar'&&Math.abs(p.x-e.x)<e.w/2+tol&&Math.abs(p.y-e.y)<tol+12)return{e:e.id,k:'hook',off:Math.round(Math.max(-e.w/2,Math.min(e.w/2,p.x-e.x)))};
   for(const e of els){if(e.t==='anchor'&&Math.hypot(p.x-e.x,p.y-e.y)<tol)return{e:e.id,k:'hook'};
     if(e.t==='pulley'&&Math.hypot(p.x-e.x,p.y-e.y)<e.r*.75)return{e:e.id,k:'hook'};
+    // también vale terminar la cuerda sobre la varilla o el gancho de la polea (debajo si es móvil, en su soporte si es fija)
+    if(e.t==='pulley'){const lo=e.fixed?-e.r*1.8:0,hi=e.fixed?e.r*1.8:e.r+Math.max(30,e.r*.6)*1.6+(e.m>0?60:0),w=Math.max(16/view.s,e.r*.35);if(Math.abs(p.x-e.x)<w&&p.y>e.y+lo&&p.y<e.y+hi&&!(e.fixed&&Math.hypot(p.x-e.x,p.y-e.y)<e.r))return{e:e.id,k:'hook'}}
     if(e.t==='load'&&Math.abs(p.x-e.x)<boxW(e)/2+tol&&p.y>e.y-tol&&p.y<e.y+20+boxH(e)+tol)return{e:e.id,k:'hook'}}
   if(onlyEl)return null;if(p.y<tol)return{k:'new-anchor'};return null}
 
@@ -938,6 +940,13 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   drag={t:'move',g,w,o:g.map(e=>({x:e.x,y:e.y})),moved:false,K:fixK(g)};cv.classList.add('dragging');ui();dirty=true});
 // al mover el techo, una polea fija o un torno, las cuerdas no se estiran: las cargas y poleas móviles se recolocan
 // mano o tirador sin carga: las cuerdas que llegan a él mantienen su longitud (la mano gira alrededor del último punto de apoyo)
+// soltar una mano sobre una polea (su varilla o gancho), una carga o el techo engancha ahí el final de la cuerda y la mano desaparece
+function dropHand(d){const h=d.t==='move'?d.g[0]:d.e;if(!h||h.t!=='hand'||!(d.t==='hand'||d.t==='tether'||(d.t==='move'&&d.moved)))return;
+  const t=hitAttach({x:h.x,y:h.y},true);if(!t||t.k!=='hook')return;const T=E(t.e);if(!T||T.t==='hand')return;
+  if(d.t==='hand'&&!((T.t==='pulley'&&!T.fixed)||T.t==='load'))return;
+  const cs=cables.filter(c=>c.n.some(n=>n.e===h.id));if(!cs.length)return;if(d.t==='hand'||!d.moved)push();
+  for(const c of cs)for(const n of c.n)if(n.e===h.id){n.e=T.id;n.k='hook';if(t.off!=null)n.off=t.off;else delete n.off}
+  els=els.filter(e=>e!==h);if(sel&&sel.id===h.id)sel=null;d.moved=true;endSim();toast('Cuerda enganchada a '+(names().get(T.id)||'la pieza'))}
 function tetherK(h){return cables.filter(c=>c.n.length>1&&(c.n[0].e===h.id||c.n[c.n.length-1].e===h.id)&&path(c)).map(c=>({c,L0:clen(c)}))}
 function tether(h,T){for(let it=0;it<30;it++){let worst=0;for(const{c,L0}of T){const p=path(c);if(!p)continue;const first=c.n[0].e===h.id,
     g=first?p.g[0]:p.g[p.g.length-1],q=first?p.segs[0].p2:p.segs[p.segs.length-1].p1,dx=g.x-q.x,dy=g.y-q.y,d=Math.hypot(dx,dy)||1,err=clen(c)-L0;
@@ -967,7 +976,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i}))break;an=null}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){if((drag.t==='move'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
