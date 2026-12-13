@@ -55,3 +55,5 @@ La masa propia de cada polea móvil (0 = polea ideal) se pone en el panel de esa
 Una cuerda se engancha a una polea si termina sobre la polea o sobre su varilla/gancho. Si ya quedó una mano suelta junto a una polea móvil, una carga o el techo, basta con arrastrarla (o tocarla) encima para que la cuerda se enganche y la mano desaparezca.
 
 **Poleas en paralelo**: al seleccionar una polea, «+ En paralelo (mismo bloque)» añade otra polea en el mismo eje, de menor diámetro (en 2D se ven concéntricas, con una placa lateral translúcida). Basta con dibujar la cuerda rodeando el bloque una vez por pasada: cada pasada se asigna sola a una polea distinta del eje, de la pequeña a la grande hacia el extremo libre, para que los tramos no se crucen. Ejemplo «Polipasto con poleas en paralelo: 3 + 3 (VM = 6)».
+
+Colores: las fuerzas (F) en verde; los pesos (P) y las resistencias (R) en rojo. En la palanca, cada resistencia se puede expresar en N o en kg, y las longitudes (en el lienzo y en el panel) se muestran en m, cm o mm según el selector «Unidades de longitud» de su panel (la elección se recuerda).

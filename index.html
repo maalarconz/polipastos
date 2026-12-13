@@ -12,7 +12,7 @@
    IDEA: una hoja de plano técnico con un techo del que cuelgan poleas, cuerdas y cargas.
    COLOUR and TYPE: papel de plano + grafito, acero para lo fijo, latón para lo móvil, rojo señal para la fuerza, azul para los resultados; Barlow / Barlow Condensed.
    LAYOUT: lienzo a la izquierda y panel de control con la lectura grande a la derecha; apilado en móvil. */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#16181b,#eceae4);--mute:light-dark(#5d6168,#9a9da3);--paper:light-dark(#f5f5f1,#181a1d);--grid:light-dark(#e2e2dc,#25282c);--line:light-dark(#d9d9d3,#2c2f34);--card:light-dark(#fafaf8,#1a1c1f);--motor:#d7262e;--out:light-dark(#1f5fd1,#5b8ff0);--brass:#c9a13b;--steel:#8d99a6;--rope:light-dark(#a8843f,#d2b06e);--weight:light-dark(#12874a,#3cc47d)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#16181b,#eceae4);--mute:light-dark(#5d6168,#9a9da3);--paper:light-dark(#f5f5f1,#181a1d);--grid:light-dark(#e2e2dc,#25282c);--line:light-dark(#d9d9d3,#2c2f34);--card:light-dark(#fafaf8,#1a1c1f);--motor:light-dark(#12874a,#3cc47d);--out:light-dark(#1f5fd1,#5b8ff0);--brass:#c9a13b;--steel:#8d99a6;--rope:light-dark(#a8843f,#d2b06e);--weight:light-dark(#d7262e,#ef5a5f)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
@@ -38,7 +38,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .hint{position:absolute;left:12px;bottom:10px;right:12px;font-size:13px;color:var(--mute);pointer-events:none}
 .toast{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-weight:600;font-size:14px;max-width:90%;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.on{opacity:1}
-.warn{position:absolute;left:12px;top:12px;max-width:55%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
+.warn{position:absolute;left:12px;top:12px;max-width:55%;background:#d7262e;color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
 aside{display:flex;flex-direction:column;gap:12px}
 @media(min-width:901px){aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}}
 .card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px}
@@ -432,8 +432,11 @@ function arrowW(x,y,dx,dy,col,w,dash){const px=1/view.s,L=Math.hypot(dx,dy);if(L
   if(dash)ctx.setLineDash([7*px,5*px]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx-ux*k,y+dy-uy*k);ctx.stroke();ctx.setLineDash([]);
   ctx.beginPath();ctx.moveTo(x+dx,y+dy);ctx.lineTo(x+dx-ux*k-uy*k*.6,y+dy-uy*k+ux*k*.6);ctx.lineTo(x+dx-ux*k+uy*k*.6,y+dy-uy*k-ux*k*.6);ctx.closePath();ctx.fill();ctx.lineCap='round'}
 // etiqueta de un vector: letra, subíndice y valor en N
-function vlab(x,y,m,sub,val,col,al){const px=1/view.s;ctx.textBaseline='middle';ctx.font=`600 ${15*px}px Barlow`;const t1=m,w1=ctx.measureText(t1).width;ctx.font=`600 ${11*px}px Barlow`;const w2=sub?ctx.measureText(sub).width+1*px:0;
-  ctx.font=`600 ${14*px}px Barlow`;const t3=' = '+nf(val,1)+' N',w3=ctx.measureText(t3).width,W=w1+w2+w3,x0=al==='right'?x-W:al==='center'?x-W/2:x;
+// unidades de longitud de la palanca (m, cm o mm), elegibles en su panel
+let lenU='m';try{lenU=localStorage.getItem('polipastos-long')||'m'}catch(e){}if(!['m','cm','mm'].includes(lenU))lenU='m';
+const LU={m:1000,cm:10,mm:1},LD={m:2,cm:1,mm:0},toU=mm=>mm/LU[lenU],fmtL=mm=>nf(mm/LU[lenU],LD[lenU])+' '+lenU;
+function vlab(x,y,m,sub,val,col,al,unit){const px=1/view.s;ctx.textBaseline='middle';ctx.font=`600 ${15*px}px Barlow`;const t1=m,w1=ctx.measureText(t1).width;ctx.font=`600 ${11*px}px Barlow`;const w2=sub?ctx.measureText(sub).width+1*px:0;
+  ctx.font=`600 ${14*px}px Barlow`;const t3=unit==='kg'?' = '+nf(val/G,1)+' kg':' = '+nf(val,1)+' N',w3=ctx.measureText(t3).width,W=w1+w2+w3,x0=al==='right'?x-W:al==='center'?x-W/2:x;
   ctx.fillStyle=css('--paper');ctx.globalAlpha=.88;ctx.fillRect(x0-4*px,y-11*px,W+8*px,22*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.textAlign='left';
   ctx.font=`600 ${15*px}px Barlow`;ctx.fillText(t1,x0,y);if(sub){ctx.font=`600 ${11*px}px Barlow`;ctx.fillText(sub,x0+w1+px,y+5*px)}ctx.font=`600 ${14*px}px Barlow`;ctx.fillText(t3,x0+w1+w2,y);return{x:x0-4*px,y:y-11*px,w:W+8*px,h:22*px}}
 function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc=css('--weight'),red=css('--motor'),mute=css('--mute'),cN='#2f6fd1',cR='#d9822b';
@@ -540,8 +543,8 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
   // longitud de cada tramo (se edita con un clic)
   for(let i=1;i<W.length;i++){const a=W[i-1],b=W[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(l*view.s<50)continue;let nx=-(b.y-a.y)/l,ny=(b.x-a.x)/l;if(ny>0||(Math.abs(ny)<1e-6&&nx>0)){nx=-nx;ny=-ny}
     const od=th*.5+42*px,ax=a.x+nx*od,ay=a.y+ny*od,bx=b.x+nx*od,by=b.y+ny*od;ctx.save();ctx.strokeStyle=mute;ctx.globalAlpha=.6;ctx.lineWidth=1*px;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);for(const [qx,qy] of [[ax,ay],[bx,by]]){ctx.moveTo(qx-nx*6*px,qy-ny*6*px);ctx.lineTo(qx+nx*6*px,qy+ny*6*px)}ctx.stroke();ctx.restore();
-    const t0=nf(levLens(e)[i]/1000-levLens(e)[i-1]/1000,2)+' m';ctx.font=`600 ${13*px}px Barlow`;const ex0=Math.abs(nx)*(ctx.measureText(t0).width/2+8*px)+Math.abs(ny)*11*px,mx=(ax+bx)/2+nx*ex0,my=(ay+by)/2+ny*ex0,t=nf(levLens(e)[i]/1000-levLens(e)[i-1]/1000,2)+' m';ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(t).width+8*px;
-    ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=mute;ctx.fillText(t,mx,my);const si=i;hotAdd({x:mx-tw/2,y:my-9*px,w:tw,h:18*px},(levLens(e)[i]-levLens(e)[i-1])/1000,v=>levSetSeg(e,si,Math.max(20,v*1000)),2)}
+    const t0=fmtL(levLens(e)[i]-levLens(e)[i-1]);ctx.font=`600 ${13*px}px Barlow`;const ex0=Math.abs(nx)*(ctx.measureText(t0).width/2+8*px)+Math.abs(ny)*11*px,mx=(ax+bx)/2+nx*ex0,my=(ay+by)/2+ny*ex0,t=t0;ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(t).width+8*px;
+    ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=mute;ctx.fillText(t,mx,my);const si=i;hotAdd({x:mx-tw/2,y:my-9*px,w:tw,h:18*px},toU(levLens(e)[i]-levLens(e)[i-1]),v=>levSetSeg(e,si,Math.max(20,v*LU[lenU])),LD[lenU])}
   // grados de cada codo
   for(let i=1;i<W.length-1;i++){const P=W[i],a0=Math.atan2(W[i-1].y-P.y,W[i-1].x-P.x),a1=Math.atan2(W[i+1].y-P.y,W[i+1].x-P.x);let d=a1-a0;d=mod(d+Math.PI)-Math.PI;const r=th*.5+30*px;
     ctx.strokeStyle=css('--out');ctx.lineWidth=2*px;ctx.beginPath();ctx.arc(P.x,P.y,r,a0,a0+d,d<0);ctx.stroke();const am=a0+d/2,lx=P.x+Math.cos(am)*(r+18*px),ly=P.y+Math.sin(am)*(r+18*px);
@@ -556,8 +559,8 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
     const rx=o.p.x-e.x,ry=o.p.y-e.y,rl=Math.hypot(rx,ry),er={x:rx/(rl||1),y:ry/(rl||1)};let n={x:-er.y,y:er.x};const un=u.x*n.x+u.y*n.y;if(un<0)n={x:-n.x,y:-n.y};
     const Fy=Math.abs(un)*Math.abs(v),ue=u.x*er.x+u.y*er.y,Fx=ue*Math.abs(v),phi=Math.acos(Math.min(1,Math.abs(un)))*180/Math.PI;
     ctx.save();ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1.5*px;ctx.setLineDash([6*px,5*px]);ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(o.p.x,o.p.y);ctx.stroke();ctx.setLineDash([]);ctx.restore();
-    if(rl>60){const off=-1,mx=(e.x+o.p.x)/2-n.x*16*px,my=(e.y+o.p.y)/2-n.y*16*px;ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tx='d = '+nf(rl/1000,2)+' m',tw=ctx.measureText(tx).width+8*px;
-      ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,mx,my);hotAdd({x:mx-tw/2,y:my-9*px,w:tw,h:18*px},rl/1000,x=>levSetDist(e,fi,Math.max(0,x)),2)}
+    if(rl>60){const off=-1,mx=(e.x+o.p.x)/2-n.x*16*px,my=(e.y+o.p.y)/2-n.y*16*px;ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tx='d = '+fmtL(rl),tw=ctx.measureText(tx).width+8*px;
+      ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(mx-tw/2,my-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,mx,my);hotAdd({x:mx-tw/2,y:my-9*px,w:tw,h:18*px},toU(rl),x=>levSetDist(e,fi,Math.max(0,x*LU[lenU]/1000)),LD[lenU])}
     // componentes (solo si la fuerza no es perpendicular)
     const comp=phi>.5&&rl>1;
     if(comp){const Y={x:n.x*Fy*K,y:n.y*Fy*K},X={x:er.x*Fx*K,y:er.y*Fx*K};ctx.save();ctx.strokeStyle=col;ctx.globalAlpha=.4;ctx.lineWidth=1.2*px;ctx.setLineDash([3*px,4*px]);ctx.beginPath();
@@ -575,14 +578,15 @@ function drawLever(e,on){const px=1/view.s,th=e.th||24,W=e.pts.map(p=>levW(e,p))
       ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(qx-tw/2,qy-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.fillText(tx,qx,qy);hotAdd({x:qx-tw/2,y:qy-9*px,w:tw,h:18*px},phi,x=>levSetPhi(e,fi,Math.max(0,Math.min(89.9,x))))}
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(o.p.x,o.p.y,7*px,0,TAU);ctx.fill();
     const lx=o.p.x+u.x*(L+16*px),ly=o.p.y+u.y*(L+16*px),al=Math.abs(u.x)<.35?'center':u.x>0?'left':'right';
-    const rr=vlab(lx,ly+(Math.abs(u.x)<.35?u.y*6*px:0),name.slice(0,1),name.slice(1),Math.abs(v),col,al);if(o!==S.auto){const ff=o.f;hotAdd(rr,Math.abs(v),x=>{ff.v=Math.max(0,x)})}if(isF)kgL(al==='right'?lx-60*px:al==='center'?lx-30*px:lx,ly+4*px,Math.abs(v))}}
+    const kgU=!isF&&o.f.u==='kg',rr=vlab(lx,ly+(Math.abs(u.x)<.35?u.y*6*px:0),name.slice(0,1),name.slice(1),Math.abs(v),col,al,kgU?'kg':'N');if(o!==S.auto){const ff=o.f;hotAdd(rr,kgU?Math.abs(v)/G:Math.abs(v),x=>{ff.v=Math.max(0,kgU?x*G:x)})}
+    if(kgU){ctx.save();ctx.globalAlpha=.6;ctx.fillStyle=col;ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign=al==='right'?'right':al==='center'?'center':'left';ctx.textBaseline='middle';ctx.fillText('= '+nf(Math.abs(v),1)+' N',lx,ly+(Math.abs(u.x)<.35?u.y*6*px:0)+18*px);ctx.restore()}if(isF)kgL(al==='right'?lx-60*px:al==='center'?lx-30*px:lx,ly+4*px,Math.abs(v))}}
 function levHit(e,w,tol){const S=levSolve(e,0);for(let i=0;i<S.out.length;i++){const p=S.out[i].p;if(Math.hypot(w.x-p.x,w.y-p.y)<tol+6/view.s)return{e,k:'lev-f',i}}
   if(sel&&sel.t==='el'&&sel.id===e.id)for(let i=0;i<e.pts.length;i++){const p=levW(e,e.pts[i]);if(Math.hypot(w.x-p.x,w.y-p.y)<tol+4/view.s)return{e,k:'lev-v',i}}
   const th=e.th||24;if(levProj(e,w).d<th/2+tol)return{e,k:'lev-rot'};
   const h=Math.max(110,th*4),bw=h*.95;if(w.y>e.y&&w.y<e.y+h&&Math.abs(w.x-e.x)<(w.y-e.y)/h*bw/2+tol)return{e,k:'el'};return null}
 function levInfo(e){const d=$('levInfo');if(!d)return;const S=levState(e),nF0=e.f.filter(f=>f.kind==='F').length,nR0=e.f.filter(f=>f.kind==='R').length;let nF=0,nR=0;
   const rows=S.out.map(o=>{const isF=o.f.kind==='F',n=isF?'F'+(nF0>1?++nF:''):'R'+(nR0>1?++nR:''),v=o.v,dd=Math.hypot(o.p.x-e.x,o.p.y-e.y),arm=dd/1000,vp=isFinite(v)?Math.abs(v)*(dd>1?Math.abs(o.k)/dd:1):NaN,M=o.tau/1000;
-    return`<tr${o.off?' style="opacity:.45"':''}><td style="padding:3px 0">${n}${o===S.auto?' <small style="color:var(--mute)">(calculada)</small>':''}</td><td style="text-align:right">${isFinite(v)?nf(Math.abs(v),1):'—'} N</td><td style="text-align:right">${isFinite(vp)?nf(vp,1):'—'} N</td><td style="text-align:right">${nf(arm,2)} m</td><td style="text-align:right;white-space:nowrap">${isFinite(M)?nf(Math.abs(M),1)+' N·m '+(Math.abs(M)<1e-6?'':M>0?'↻':'↺'):'—'}</td></tr>`}).join('');
+    return`<tr${o.off?' style="opacity:.45"':''}><td style="padding:3px 0">${n}${o===S.auto?' <small style="color:var(--mute)">(calculada)</small>':''}</td><td style="text-align:right">${isFinite(v)?(o.f.kind==='R'&&o.f.u==='kg'?nf(Math.abs(v)/G,1)+' kg':nf(Math.abs(v),1)+' N'):'—'}</td><td style="text-align:right">${isFinite(vp)?nf(vp,1):'—'} N</td><td style="text-align:right;white-space:nowrap">${fmtL(dd)}</td><td style="text-align:right;white-space:nowrap">${isFinite(M)?nf(Math.abs(M),1)+' N·m '+(Math.abs(M)<1e-6?'':M>0?'↻':'↺'):'—'}</td></tr>`}).join('');
   const g=levClass(e),R=levRsum(e),F=S.auto&&isFinite(S.auto.v)?Math.abs(S.auto.v):null;
   let txt='Equilibrio: la suma de momentos respecto al fulcro es cero (F⊥ · d = R⊥ · d, usando la componente de cada fuerza perpendicular a la recta que la une con el fulcro).';
   if(g)txt+=` Palanca de ${g===1?'primer género: el fulcro está entre la fuerza y la resistencia':g===2?'segundo género: la resistencia está entre el fulcro y la fuerza':'tercer género: la fuerza está entre el fulcro y la resistencia'}.`;
@@ -816,21 +820,26 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(e.t==='bar'){body.appendChild(field('Anchura (mm)',e.w,80,1000,2,v=>{const k=v/e.w;for(const c of cables)for(const n of c.n)if(n.e===e.id&&n.off)n.off*=k;e.w=v}));const p=document.createElement('p');p.className='empty';p.textContent='Engancha aquí varias cuerdas (empieza o termina el trazo sobre la barra). Arrástralo para tirar de todas a la vez.';body.appendChild(p)}
   if(e.t==='lever'){const upd=()=>{levInfo(e);dirty=true};
     const adv=x=>{x.classList.add('adv');return x};
-    body.appendChild(adv(field('Grosor de la barra (mm)',e.th||24,6,150,1,v=>{e.th=Math.max(6,Math.min(150,v));upd()})));
-    body.appendChild(adv(field('Longitud total (mm)',Math.round(levLens(e).at(-1)),100,4000,10,v=>{levSetLen(e,Math.max(50,v));upd()})));
+    {const s=document.createElement('div');s.className='row';s.innerHTML='<label>Unidades de longitud</label><div class="seg" role="group" aria-label="Unidades de longitud"><button>m</button><button>cm</button><button>mm</button></div>';
+      s.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.textContent===lenU);b.onclick=()=>{lenU=b.textContent;try{localStorage.setItem('polipastos-long',lenU)}catch(_){}dirty=true;selPanel(names())}});body.appendChild(s)}
+    const k=LU[lenU],rd=v=>Math.round(v/k*10**(LD[lenU]+1))/10**(LD[lenU]+1),st={m:.005,cm:.5,mm:5}[lenU],U=' ('+lenU+')',L=(lbl,mm,lo,hi,set,stp)=>field(lbl+U,rd(mm),rd(lo),rd(hi),stp||st,v=>set(v*k));
+    body.appendChild(adv(L('Grosor de la barra',e.th||24,6,150,v=>{e.th=Math.max(6,Math.min(150,v));upd()},{m:.001,cm:.1,mm:1}[lenU])));
+    body.appendChild(adv(L('Longitud total',levLens(e).at(-1),100,4000,v=>{levSetLen(e,Math.max(50,v));upd()})));
     for(let i=1;i<e.pts.length-1;i++)body.appendChild(field('Ángulo del codo '+i+' (°)',Math.round(levAng(e,i)),10,180,1,v=>{levSetAng(e,i,Math.max(5,Math.min(180,v)));upd()}));
-    if(e.pts.length>2)for(let i=1;i<e.pts.length;i++)body.appendChild(field('Tramo '+i+' (mm)',Math.round(Math.hypot(e.pts[i].x-e.pts[i-1].x,e.pts[i].y-e.pts[i-1].y)),20,4000,5,v=>{levSetSeg(e,i,Math.max(20,v));upd()}));
-    body.appendChild(adv(field('Fulcro: distancia desde el extremo inicial (mm)',Math.round(levFs(e)*levLenTot(e)),0,Math.round(levLenTot(e)),5,v=>{levRebase(e,Math.max(0,Math.min(1,v/levLenTot(e))));upd()})));
+    if(e.pts.length>2)for(let i=1;i<e.pts.length;i++)body.appendChild(L('Tramo '+i,Math.hypot(e.pts[i].x-e.pts[i-1].x,e.pts[i].y-e.pts[i-1].y),20,4000,v=>{levSetSeg(e,i,Math.max(20,v));upd()}));
+    body.appendChild(adv(L('Fulcro: distancia desde el extremo inicial',levFs(e)*levLenTot(e),0,levLenTot(e),v=>{levRebase(e,Math.max(0,Math.min(1,v/levLenTot(e))));upd()})));
     const nF0=e.f.filter(f=>f.kind==='F').length,nR0=e.f.filter(f=>f.kind==='R').length;let nF=0,nR=0;
     e.f.forEach((f,i)=>{const isF=f.kind==='F',n=isF?'Fuerza F'+(nF0>1?++nF:''):'Resistencia R'+(nR0>1?++nR:'');const box=document.createElement('div');box.style.cssText='border-top:1px solid var(--line);margin-top:8px;padding-top:6px';
       const hd=document.createElement('div');hd.className='row';hd.innerHTML=`<b style="flex:1;font-size:14px;color:${isF?'var(--motor)':'var(--weight)'}">${n}${isF&&f.auto?' (la calcula el programa)':''}</b>`;
       if(isF&&!f.auto)hd.appendChild(btn('Calcular esta','',()=>{push();for(const g of e.f)g.auto=g===f;refresh();selPanel(names())}));
       if(isF&&f.auto)hd.appendChild(btn('Fijar valor','',()=>{push();const S=levSolve(e,0);f.v=Math.round(Math.abs(S.auto&&isFinite(S.auto.v)?S.auto.v:100)*10)/10;f.auto=false;refresh();selPanel(names())}));
       hd.appendChild(btn('Quitar','',()=>{push();e.f.splice(i,1);refresh();selPanel(names())}));box.appendChild(hd);
-      if(!(isF&&f.auto))box.appendChild(field('Valor (N)',f.v,0,3000,.1,v=>{f.v=v;upd()}));
+      if(!isF){const s=document.createElement('div');s.className='row';s.innerHTML='<label>Unidad de la resistencia</label><div class="seg" role="group" aria-label="Unidad de la resistencia"><button>N</button><button>kg</button></div>';
+        s.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',(f.u==='kg'?'kg':'N')===b.textContent);b.onclick=()=>{push();f.u=b.textContent==='kg'?'kg':undefined;dirty=true;selPanel(names())}});box.appendChild(s)}
+      if(!(isF&&f.auto)){const kg=!isF&&f.u==='kg';box.appendChild(field(kg?'Valor (kg)':'Valor (N)',kg?Math.round(f.v/G*100)/100:f.v,0,kg?300:3000,.1,v=>{f.v=kg?v*G:v;upd()}))}
       box.appendChild(adv(field('Dirección (°; 90 = hacia abajo, 270 = hacia arriba)',f.dir,0,359,1,v=>{f.dir=((v%360)+360)%360;upd()})));
       box.appendChild(field('Ángulo con la perpendicular a la recta del fulcro (°)',Math.round(levSolve(e,0)&&(()=>{const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180;return Math.acos(Math.min(1,Math.abs((-ry*Math.cos(a)+rx*Math.sin(a))/rl)))*180/Math.PI})()),0,89,1,v=>{levSetPhi(e,i,Math.max(0,Math.min(89.9,v)));upd()}));
-      box.appendChild(field('Distancia desde el extremo inicial (mm)',Math.round(f.s*levLenTot(e)),0,Math.round(levLenTot(e)),5,v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()}));body.appendChild(box)});
+      box.appendChild(L('Distancia desde el extremo inicial',f.s*levLenTot(e),0,levLenTot(e),v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()}));body.appendChild(box)});
     const info=document.createElement('div');info.id='levInfo';body.appendChild(info);levInfo(e);
     const p=document.createElement('p');p.className='empty';p.textContent='Arrastra la palanca para girarla, el soporte para moverla, los puntos de las fuerzas para cambiarlos de sitio y (con la palanca seleccionada) los puntos azules para darle forma. Con Dibujar puedes atarle cuerdas.';body.appendChild(p);
     g.appendChild(btn('+ Fuerza','',()=>{push();e.f.push({s:.9,kind:'F',v:100,dir:90,auto:!e.f.some(f=>f.kind==='F'&&f.auto)});refresh();selPanel(names())}));
