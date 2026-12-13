@@ -649,7 +649,7 @@ function drawLabels(){const px=1/view.s;for(const l of labels){if(editing&&editi
 function editLabel(l,isNew){editing={l,isNew,old:l.text};const ed=$('labEd');ed.value=l.text;ed.style.display='block';dirty=true;draw();ed.focus();setTimeout(()=>{ed.focus();ed.select()},0)}
 function endEdit(ok){if(!editing)return;const{l,isNew,old}=editing,ed=$('labEd'),v=ed.value.trim();editing=null;ed.style.display='none';
   // la palabra clave no se queda como etiqueta: activa «Guardar» y la etiqueta vuelve a como estaba
-  if(ok&&v){isKey(v).then(k=>{if(k){l.text=old;if(!old){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}unlockSave(k);refresh()}else finishEdit(l,isNew,old,ok,v)});return}
+  if(ok&&v){isKey(v).then(k=>{if(k){l.text=old;if(!old){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}unlockSave();refresh()}else finishEdit(l,isNew,old,ok,v)});return}
   finishEdit(l,isNew,old,ok,v)}
 function finishEdit(l,isNew,old,ok,v){
   if(ok){l.text=v}else l.text=old;if(!l.text){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}else if(!isNew&&ok&&l.text!==old)undoStack.push(JSON.stringify({...JSON.parse(save()),labels:labels.map(x=>x===l?{...x,text:old}:x)}));
@@ -798,7 +798,7 @@ function rampInfo(e){const d=$('rampInfo');if(!d)return;const f=rampF(e);
 function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(sel&&sel.t==='label'){const l=labels.find(x=>x.id===sel.id);if(l){$('selEmpty').hidden=true;$('selName').textContent='Etiqueta';const r=document.createElement('div');r.className='row';
     r.innerHTML='<label for="labTxt">Texto (arrástrala para moverla; doble clic para editarla en el lienzo)</label><input type="text" id="labTxt" maxlength="80" autocomplete="off" style="flex:1;width:auto;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">';
-    const i=r.querySelector('input');i.value=l.text;let pushed=false;i.oninput=()=>{if(!pushed){push();pushed=true}l.text=i.value;dirty=true};i.onchange=()=>{const v=l.text.trim(),o=JSON.parse(undoStack[undoStack.length-1]||'{}');isKey(v).then(k=>{if(k){const prev=(o.labels||[]).find(x=>x.id===l.id);l.text=prev?prev.text:'';unlockSave(k);if(!l.text){delSel();return}refresh();return}if(!v){delSel();return}refresh()})};
+    const i=r.querySelector('input');i.value=l.text;let pushed=false;i.oninput=()=>{if(!pushed){push();pushed=true}l.text=i.value;dirty=true};i.onchange=()=>{const v=l.text.trim(),o=JSON.parse(undoStack[undoStack.length-1]||'{}');isKey(v).then(k=>{if(k){const prev=(o.labels||[]).find(x=>x.id===l.id);l.text=prev?prev.text:'';unlockSave();if(!l.text){delSel();return}refresh();return}if(!v){delSel();return}refresh()})};
     r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}}const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
   $('selEmpty').hidden=!!(e||c);if(!e&&!c){$('selName').textContent='Selección';return}
   const g=document.createElement('div');g.className='grid2';g.style.marginTop='8px';
@@ -1102,22 +1102,9 @@ $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
 $('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[];sel=null;endSim();refresh();toast('Lienzo vacío (Deshacer lo recupera)')};
 /* guardar en fichero: oculto hasta escribir la palabra clave en una etiqueta (solo se guarda su huella SHA-256, nunca la palabra en claro) */
 const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
-const sha=async t=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
-let isMaster=false;
-// devuelve 'master' (palabra de superusuario), 'temp' (palabra temporal de clave.json), 'cmd' (orden añadesuperusuario) o false
-async function isKey(t){try{t=(t||'').trim();if(!t||t.length>80||!(window.crypto&&crypto.subtle))return false;
-  // «añadesuperusuario:palabra» (solo tras desbloquear con la palabra de superusuario): descarga clave.json con la huella de la palabra temporal
-  const m=t.match(/^a[ñn]adesuperusuario\s*:\s*(.+)$/i);
-  if(m){const w=m[1].trim().toLowerCase();if(isMaster&&w&&w.length<=40){const salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join(''),hash=await sha(salt+':'+w);
-      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({salt,hash},null,1)],{type:'application/json'}));a.download='clave.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-      toast('Descargado clave.json: súbelo a la raíz del repositorio (junto a index.html). La nueva palabra funcionará en cuanto GitHub lo publique, sin que nadie recargue.')}
-    return 'cmd'}
-  t=t.toLowerCase();if(t.length>40)return false;
-  if(await sha(t)===KEY_H)return 'master';
-  // palabra temporal: se lee clave.json en este momento (sin recargar la página ni usar la caché)
-  try{const r=await fetch('clave.json?t='+Date.now(),{cache:'no-store'});if(r.ok){const c=await r.json();if(c&&c.salt&&c.hash&&await sha(c.salt+':'+t)===c.hash)return 'temp'}}catch(e){}
-  return false}catch(e){return false}}
-function unlockSave(k){if(k==='cmd')return;if(k==='master')isMaster=true;$('fileRow').hidden=false;$('saveBtn').hidden=false;toast('Abrir y guardar ficheros activados: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
+async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
+function unlockSave(){$('fileRow').hidden=false;$('saveBtn').hidden=false;toast('Abrir y guardar ficheros activados: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
 function saveFile(){if($('saveBtn').hidden)return;const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`polipastos-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'polipastos',version:1,saved:d.toISOString(),...JSON.parse(save())},null,1)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $('saveBtn').onclick=saveFile;
