@@ -77,10 +77,10 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
     <input type="number" step="any" class="labed" id="valEd" aria-label="Nuevo valor" style="min-width:90px;width:110px">
     <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
     <div class="tools">
-      <button id="drawBtn" aria-pressed="false" title="Dibujar a mano (tecla D): un círculo crea una polea, un rectángulo una carga y un trazo abierto una cuerda">✎ Dibujar</button>
-      <button id="inkBtn" aria-pressed="false" title="Escribir o dibujar a mano alzada sobre el lienzo (tecla E). Ctrl+Z deshace, Ctrl+Y rehace">✍ Escribir</button>
-      <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
-      <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda y la fuerza en el soporte de cada polea">T Tensiones</button>
+      <button id="drawBtn" aria-pressed="false" title="Dibujar a mano (tecla D): un círculo crea una polea, un rectángulo una carga y un trazo abierto una cuerda"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M2 11 C 7 -2, 13 16, 20 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3.5 3"/></svg>Dibujar</button>
+      <button id="inkBtn" aria-pressed="false" title="Apuntes: escribir o dibujar a mano alzada sobre el lienzo (tecla E). Ctrl+Z deshace, Ctrl+Y rehace">Apuntes</button>
+      <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Etiquetas</button>
+      <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda y la fuerza en el soporte de cada polea">Tensiones</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
@@ -141,7 +141,6 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
       </div>
-      <p class="empty" style="margin-top:8px">Las cuerdas se dibujan con <b>✎ Dibujar</b>: empieza en el techo, en una carga, en el gancho de una polea o en el tambor de un torno, rodea las poleas por el lado por el que pasa la cuerda y termina en otro punto de enganche o en el aire (ahí se pone la mano que tira).</p>
     </div>
 
     <div class="card">
@@ -771,7 +770,7 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
     tr.innerHTML=`<td>Cuerda ${i+1}</td><td>${c.n.map(n=>nm.get(n.e)+(n.k==='drum'?(n.d===2?' (r₂)':' (tambor)'):n.k==='hook'&&E(n.e)&&E(n.e).t==='pulley'?' (gancho)':'')).join(' → ')}</td><td class="n">${T!=null?nf(T,1)+' N':'—'}</td><td class="n">${nf((c.len0??clen(c))/1000,2)} m${c.len0!=null?' (floja)':''}</td>`;
     tr.onclick=()=>{sel={t:'cable',id:c.id};dirty=true;ui()};tb.appendChild(tr)});
-  if(!cables.length)tb.innerHTML='<tr><td colspan="4" class="empty">Todavía no hay cuerdas: dibújalas con ✎ Dibujar.</td></tr>';
+  if(!cables.length)tb.innerHTML='<tr><td colspan="4" class="empty">Todavía no hay cuerdas: dibújalas con Dibujar.</td></tr>';
   // no rehacer el panel mientras se está usando uno de sus controles (si no, la barra se «suelta» a mitad de arrastre)
   if(!noSel&&!$('selBody').contains(document.activeElement))selPanel(nm)}
 function field(lbl,val,min,max,stp,set){const d=document.createElement('div');d.className='row';const id='f'+Math.random().toString(36).slice(2,7);
@@ -786,7 +785,7 @@ function btn(t,cls,f){const b=document.createElement('button');b.className='btn 
 function rampInfo(e){const d=$('rampInfo');if(!d)return;const f=rampF(e);
   const rows=[['Peso','P = m·g',f.P],['Componente paralela','Px = P·sen α',f.Px],['Componente perpendicular','Py = P·cos α',f.Py],['Normal','N = Py',f.N],['Rozamiento','Fr = '+((e.mode==='hold'&&f.F===0)?'Px (≤ μ·N)':'μ·N'),f.Fr],['Fuerza necesaria','F',f.F]];
   d.innerHTML='<table style="width:100%;font-size:14px;margin-top:8px;border-collapse:collapse">'+rows.map(r=>`<tr><td style="padding:3px 0">${r[0]}<br><small style="color:var(--mute)">${r[1]}</small></td><td style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${nf(r[2],1)} N</td></tr>`).join('')+'</table>'+
-    `<p class="empty" style="margin-top:8px">${f.msg}. La carga resbala sola si α > ${nf(f.crit,1)}° (tan α > μ). Arrastra la carga para moverla por la rampa y el punto azul de arriba para cambiar el ángulo. Con ✎ Dibujar puedes atarle una cuerda (empieza el trazo sobre la carga): la cuerda hará la fuerza F.</p>`}
+    `<p class="empty" style="margin-top:8px">${f.msg}. La carga resbala sola si α > ${nf(f.crit,1)}° (tan α > μ). Arrastra la carga para moverla por la rampa y el punto azul de arriba para cambiar el ángulo. Con Dibujar puedes atarle una cuerda (empieza el trazo sobre la carga): la cuerda hará la fuerza F.</p>`}
 function selPanel(nm){const body=$('selBody');body.innerHTML='';
   if(sel&&sel.t==='label'){const l=labels.find(x=>x.id===sel.id);if(l){$('selEmpty').hidden=true;$('selName').textContent='Etiqueta';const r=document.createElement('div');r.className='row';
     r.innerHTML='<label for="labTxt">Texto (arrástrala para moverla; doble clic para editarla en el lienzo)</label><input type="text" id="labTxt" maxlength="80" autocomplete="off" style="flex:1;width:auto;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">';
@@ -836,7 +835,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       box.appendChild(field('Ángulo con la perpendicular a la recta del fulcro (°)',Math.round(levSolve(e,0)&&(()=>{const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180;return Math.acos(Math.min(1,Math.abs((-ry*Math.cos(a)+rx*Math.sin(a))/rl)))*180/Math.PI})()),0,89,1,v=>{levSetPhi(e,i,Math.max(0,Math.min(89.9,v)));upd()}));
       box.appendChild(field('Distancia desde el extremo inicial (mm)',Math.round(f.s*levLenTot(e)),0,Math.round(levLenTot(e)),5,v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()}));body.appendChild(box)});
     const info=document.createElement('div');info.id='levInfo';body.appendChild(info);levInfo(e);
-    const p=document.createElement('p');p.className='empty';p.textContent='Arrastra la palanca para girarla, el soporte para moverla, los puntos de las fuerzas para cambiarlos de sitio y (con la palanca seleccionada) los puntos azules para darle forma. Con ✎ Dibujar puedes atarle cuerdas.';body.appendChild(p);
+    const p=document.createElement('p');p.className='empty';p.textContent='Arrastra la palanca para girarla, el soporte para moverla, los puntos de las fuerzas para cambiarlos de sitio y (con la palanca seleccionada) los puntos azules para darle forma. Con Dibujar puedes atarle cuerdas.';body.appendChild(p);
     g.appendChild(btn('+ Fuerza','',()=>{push();e.f.push({s:.9,kind:'F',v:100,dir:90,auto:!e.f.some(f=>f.kind==='F'&&f.auto)});refresh();selPanel(names())}));
     g.appendChild(btn('+ Resistencia','',()=>{push();e.f.push({s:.1,kind:'R',v:100,dir:90});refresh();selPanel(names())}));
     g.appendChild(adv(btn('+ Codo','',()=>{push();const L=levLens(e);let k=1;for(let i=1;i<L.length;i++)if(L[i]-L[i-1]>L[k]-L[k-1])k=i;const a=e.pts[k-1],b=e.pts[k],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;
@@ -1029,7 +1028,7 @@ $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!s
 $('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
 $('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
-/* ---------- escritura a mano alzada (incompatible con ✎ Dibujar) ---------- */
+/* ---------- escritura a mano alzada (incompatible con Dibujar) ---------- */
 // los trazos se guardan en coordenadas del mundo, así se mueven y escalan con el dibujo; tienen su propio deshacer/rehacer
 let inkMode=false,ink=[],inkPast=[],inkFut=[],inkCur=null,inkRub=null,inkCol='#1d2430',inkW=3,inkEr=false;
 function inkSnap(){inkPast.push(ink.slice());if(inkPast.length>200)inkPast.shift();inkFut=[]}
