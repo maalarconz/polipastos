@@ -48,4 +48,4 @@ Todas las fuerzas y tensiones se muestran con un decimal.
 
 **Básico / Avanzado** (arriba del panel): en Básico se ocultan + Torno diferencial, + Tirador, + Codo, Enderezar y los parámetros de la palanca que no se pueden cambiar con el ratón en el lienzo (grosor, longitud total, posición del fulcro y dirección en grados). La elección se recuerda.
 
-**Apuntes** (tecla E): escritura y dibujo a mano alzada sobre el lienzo, con cuatro colores, trazo fino o grueso, goma (borra el trazo que tocas), deshacer/rehacer (↶ ↷, Ctrl+Z / Ctrl+Y) y Borrar todo. Es incompatible con Dibujar: activar uno desactiva el otro.
+**✍ Apuntes** (tecla E): escritura y dibujo a mano alzada sobre el lienzo, con cuatro colores, trazo fino o grueso, goma (borra el trazo que tocas), deshacer/rehacer (↶ ↷, Ctrl+Z / Ctrl+Y) y Borrar todo. Es incompatible con Dibujar: activar uno desactiva el otro.
