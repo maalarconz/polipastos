@@ -24,7 +24,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:a
 .stage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);height:clamp(420px,78vh,820px);touch-action:none}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .stage canvas.dragging{cursor:grabbing}
-.stage.drawing canvas{cursor:crosshair}.stage.labeling canvas{cursor:text}
+.stage.drawing canvas,.stage.writing canvas{cursor:crosshair}.stage.erasing canvas{cursor:cell}
+body.basic .adv{display:none!important}
+.inkbar{position:absolute;right:10px;top:62px;display:none;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:calc(100% - 20px)}.stage.writing .inkbar{display:flex}
+.inkbar button{min-height:40px;min-width:40px;padding:0 10px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-weight:600}.inkbar button[aria-pressed=true]{outline:3px solid var(--out);outline-offset:1px}
+.inkbar .sw{width:40px;padding:0}.inkbar .sw i{display:block;width:20px;height:20px;border-radius:50%;margin:auto}.stage.labeling canvas{cursor:text}
 .labed{position:absolute;display:none;transform:translate(-50%,-50%);padding:4px 8px;border:2px solid var(--out);border-radius:6px;background:var(--card);color:var(--ink);font-weight:600;text-align:center;line-height:1.2;min-width:120px}
 .tools{position:absolute;right:10px;top:10px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:calc(100% - 20px)}
 .tools button,.btn{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-weight:600}
@@ -74,16 +78,30 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
     <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar a mano (tecla D): un círculo crea una polea, un rectángulo una carga y un trazo abierto una cuerda">✎ Dibujar</button>
+      <button id="inkBtn" aria-pressed="false" title="Escribir o dibujar a mano alzada sobre el lienzo (tecla E). Ctrl+Z deshace, Ctrl+Y rehace">✍ Escribir</button>
       <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
       <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda y la fuerza en el soporte de cada polea">T Tensiones</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
+    <div class="inkbar" id="inkBar" role="toolbar" aria-label="Escritura a mano alzada">
+      <button class="sw" data-col="#1d2430" aria-label="Lápiz negro" aria-pressed="true"><i style="background:#1d2430"></i></button>
+      <button class="sw" data-col="#d4372c" aria-label="Lápiz rojo" aria-pressed="false"><i style="background:#d4372c"></i></button>
+      <button class="sw" data-col="#2463c9" aria-label="Lápiz azul" aria-pressed="false"><i style="background:#2463c9"></i></button>
+      <button class="sw" data-col="#1f8a4c" aria-label="Lápiz verde" aria-pressed="false"><i style="background:#1f8a4c"></i></button>
+      <button id="inkThin" aria-pressed="true" title="Trazo fino">Fino</button>
+      <button id="inkThick" aria-pressed="false" title="Trazo grueso">Grueso</button>
+      <button id="inkErase" aria-pressed="false" title="Goma: pasa por encima de un trazo para borrarlo">⌫ Goma</button>
+      <button id="inkUndo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer trazo">↶</button>
+      <button id="inkRedo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer trazo">↷</button>
+      <button id="inkClear" title="Borrar todo lo escrito">Borrar todo</button>
+    </div>
     <div class="hint"><img src="ies.png" width="75" alt=""><br><b>Departamento de Tecnologia</b></div>
   </section>
 
   <aside>
+    <div class="row" style="margin-bottom:12px"><div class="seg" role="group" aria-label="Nivel"><button id="mBas" aria-pressed="false" title="Oculta las piezas y opciones avanzadas">Básico</button><button id="mAdv" aria-pressed="true" title="Muestra todas las piezas y opciones">Avanzado</button></div></div>
     <div class="card">
       <span class="lbl">Fuerza necesaria para sostener la carga<span id="mechL"></span></span>
       <div class="big" id="outF">—</div>
@@ -118,8 +136,8 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn" id="aMov">+ Polea móvil</button>
         <button class="btn" id="aLoad">+ Carga</button>
         <button class="btn" id="aWin">+ Torno</button>
-        <button class="btn" id="aDif">+ Torno diferencial</button>
-        <button class="btn" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
+        <button class="btn adv" id="aDif">+ Torno diferencial</button>
+        <button class="btn adv" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
       </div>
@@ -632,7 +650,7 @@ function endEdit(ok){if(!editing)return;const{l,isNew,old}=editing,ed=$('labEd')
 function finishEdit(l,isNew,old,ok,v){
   if(ok){l.text=v}else l.text=old;if(!l.text){labels=labels.filter(x=>x!==l);if(sel&&sel.id===l.id)sel=null;if(isNew)undoStack.pop()}else if(!isNew&&ok&&l.text!==old)undoStack.push(JSON.stringify({...JSON.parse(save()),labels:labels.map(x=>x===l?{...x,text:old}:x)}));
   refresh()}
-function setLabelMode(v){labelMode=v;if(v)toast('Toca el lienzo donde quieras la etiqueta y escribe; Intro para terminar');$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
+function setLabelMode(v){labelMode=v;if(v&&inkMode)setInk(false);if(v)toast('Toca el lienzo donde quieras la etiqueta y escribe; Intro para terminar');$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
 // tensiones sobre cada tramo de cuerda
 function drawTensions(){if(!showT||!an)return;const px=1/view.s,col=css('--out'),placed=[];ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
   for(const c of cables){const T=an.Tall.get(c.id),p=path(c);if(T==null||!p)continue;const t='T = '+nf(T,1)+' N';
@@ -727,6 +745,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
   for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,1)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
   drawTensions();drawSupports();drawLabels();
+  drawInk();
   // trazo a mano
   if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();stroke.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
 
@@ -800,11 +819,12 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,2,v=>e.R=v))}
   if(e.t==='bar'){body.appendChild(field('Anchura (mm)',e.w,80,1000,2,v=>{const k=v/e.w;for(const c of cables)for(const n of c.n)if(n.e===e.id&&n.off)n.off*=k;e.w=v}));const p=document.createElement('p');p.className='empty';p.textContent='Engancha aquí varias cuerdas (empieza o termina el trazo sobre la barra). Arrástralo para tirar de todas a la vez.';body.appendChild(p)}
   if(e.t==='lever'){const upd=()=>{levInfo(e);dirty=true};
-    body.appendChild(field('Grosor de la barra (mm)',e.th||24,6,150,1,v=>{e.th=Math.max(6,Math.min(150,v));upd()}));
-    body.appendChild(field('Longitud total (mm)',Math.round(levLens(e).at(-1)),100,4000,10,v=>{levSetLen(e,Math.max(50,v));upd()}));
+    const adv=x=>{x.classList.add('adv');return x};
+    body.appendChild(adv(field('Grosor de la barra (mm)',e.th||24,6,150,1,v=>{e.th=Math.max(6,Math.min(150,v));upd()})));
+    body.appendChild(adv(field('Longitud total (mm)',Math.round(levLens(e).at(-1)),100,4000,10,v=>{levSetLen(e,Math.max(50,v));upd()})));
     for(let i=1;i<e.pts.length-1;i++)body.appendChild(field('Ángulo del codo '+i+' (°)',Math.round(levAng(e,i)),10,180,1,v=>{levSetAng(e,i,Math.max(5,Math.min(180,v)));upd()}));
     if(e.pts.length>2)for(let i=1;i<e.pts.length;i++)body.appendChild(field('Tramo '+i+' (mm)',Math.round(Math.hypot(e.pts[i].x-e.pts[i-1].x,e.pts[i].y-e.pts[i-1].y)),20,4000,5,v=>{levSetSeg(e,i,Math.max(20,v));upd()}));
-    body.appendChild(field('Fulcro: distancia desde el extremo inicial (mm)',Math.round(levFs(e)*levLenTot(e)),0,Math.round(levLenTot(e)),5,v=>{levRebase(e,Math.max(0,Math.min(1,v/levLenTot(e))));upd()}));
+    body.appendChild(adv(field('Fulcro: distancia desde el extremo inicial (mm)',Math.round(levFs(e)*levLenTot(e)),0,Math.round(levLenTot(e)),5,v=>{levRebase(e,Math.max(0,Math.min(1,v/levLenTot(e))));upd()})));
     const nF0=e.f.filter(f=>f.kind==='F').length,nR0=e.f.filter(f=>f.kind==='R').length;let nF=0,nR=0;
     e.f.forEach((f,i)=>{const isF=f.kind==='F',n=isF?'Fuerza F'+(nF0>1?++nF:''):'Resistencia R'+(nR0>1?++nR:'');const box=document.createElement('div');box.style.cssText='border-top:1px solid var(--line);margin-top:8px;padding-top:6px';
       const hd=document.createElement('div');hd.className='row';hd.innerHTML=`<b style="flex:1;font-size:14px;color:${isF?'var(--motor)':'var(--weight)'}">${n}${isF&&f.auto?' (la calcula el programa)':''}</b>`;
@@ -812,17 +832,17 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       if(isF&&f.auto)hd.appendChild(btn('Fijar valor','',()=>{push();const S=levSolve(e,0);f.v=Math.round(Math.abs(S.auto&&isFinite(S.auto.v)?S.auto.v:100)*10)/10;f.auto=false;refresh();selPanel(names())}));
       hd.appendChild(btn('Quitar','',()=>{push();e.f.splice(i,1);refresh();selPanel(names())}));box.appendChild(hd);
       if(!(isF&&f.auto))box.appendChild(field('Valor (N)',f.v,0,3000,.1,v=>{f.v=v;upd()}));
-      box.appendChild(field('Dirección (°; 90 = hacia abajo, 270 = hacia arriba)',f.dir,0,359,1,v=>{f.dir=((v%360)+360)%360;upd()}));
+      box.appendChild(adv(field('Dirección (°; 90 = hacia abajo, 270 = hacia arriba)',f.dir,0,359,1,v=>{f.dir=((v%360)+360)%360;upd()})));
       box.appendChild(field('Ángulo con la perpendicular a la recta del fulcro (°)',Math.round(levSolve(e,0)&&(()=>{const p=levPt(e,f.s),rx=p.x-e.x,ry=p.y-e.y,rl=Math.hypot(rx,ry)||1,a=f.dir*Math.PI/180;return Math.acos(Math.min(1,Math.abs((-ry*Math.cos(a)+rx*Math.sin(a))/rl)))*180/Math.PI})()),0,89,1,v=>{levSetPhi(e,i,Math.max(0,Math.min(89.9,v)));upd()}));
       box.appendChild(field('Distancia desde el extremo inicial (mm)',Math.round(f.s*levLenTot(e)),0,Math.round(levLenTot(e)),5,v=>{f.s=Math.max(0,Math.min(1,v/levLenTot(e)));upd()}));body.appendChild(box)});
     const info=document.createElement('div');info.id='levInfo';body.appendChild(info);levInfo(e);
     const p=document.createElement('p');p.className='empty';p.textContent='Arrastra la palanca para girarla, el soporte para moverla, los puntos de las fuerzas para cambiarlos de sitio y (con la palanca seleccionada) los puntos azules para darle forma. Con ✎ Dibujar puedes atarle cuerdas.';body.appendChild(p);
     g.appendChild(btn('+ Fuerza','',()=>{push();e.f.push({s:.9,kind:'F',v:100,dir:90,auto:!e.f.some(f=>f.kind==='F'&&f.auto)});refresh();selPanel(names())}));
     g.appendChild(btn('+ Resistencia','',()=>{push();e.f.push({s:.1,kind:'R',v:100,dir:90});refresh();selPanel(names())}));
-    g.appendChild(btn('+ Codo','',()=>{push();const L=levLens(e);let k=1;for(let i=1;i<L.length;i++)if(L[i]-L[i-1]>L[k]-L[k-1])k=i;const a=e.pts[k-1],b=e.pts[k],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;
-      e.pts.splice(k,0,{x:(a.x+b.x)/2+dy/l*l*.15,y:(a.y+b.y)/2-dx/l*l*.15});const P={x:e.x,y:e.y};levRebase(e,levProj(e,P).s);refresh();selPanel(names())}));
+    g.appendChild(adv(btn('+ Codo','',()=>{push();const L=levLens(e);let k=1;for(let i=1;i<L.length;i++)if(L[i]-L[i-1]>L[k]-L[k-1])k=i;const a=e.pts[k-1],b=e.pts[k],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;
+      e.pts.splice(k,0,{x:(a.x+b.x)/2+dy/l*l*.15,y:(a.y+b.y)/2-dx/l*l*.15});const P={x:e.x,y:e.y};levRebase(e,levProj(e,P).s);refresh();selPanel(names())})));
     if(e.pts.length>2)g.appendChild(btn('Quitar codos','',()=>{push();const a=e.pts[0],b=e.pts[e.pts.length-1];const P={x:e.x,y:e.y};e.pts=[a,b];levRebase(e,levProj(e,P).s);refresh();selPanel(names())}));
-    g.appendChild(btn('Enderezar','',()=>{push();e.ang=0;refresh()}))}
+    g.appendChild(adv(btn('Enderezar','',()=>{push();e.ang=0;refresh()})))}
   if(e.t==='incline'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Qué hace la carga" style="flex:1"><button>Subir</button><button>Sujetar</button><button>Bajar</button></div>';
     const bs=s.querySelectorAll('button');['up','hold','down'].forEach((m,i)=>{bs[i].setAttribute('aria-pressed',(e.mode||'up')===m);bs[i].onclick=()=>{push();e.mode=m;bs.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));refresh();rampInfo(e)}});body.appendChild(s);
     const o=document.createElement('div');o.className='row';o.innerHTML='<label style="flex:none;margin-right:8px">Sube hacia</label><div class="seg" role="group" aria-label="Orientación" style="flex:1"><button>◤ Izquierda</button><button>Derecha ◥</button></div>';
@@ -910,6 +930,7 @@ function hit(w){const tol=14/view.s;
 let drag=null;
 cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const p={x:ev.offsetX,y:ev.offsetY},w=toW(p);
   if(drawMode){stroke=[w];return}
+  if(inkMode){ev.preventDefault();inkDown(w);return}
   if(labelMode){ev.preventDefault();push();const l={t:'label',id:nid++,x:Math.round(w.x),y:Math.round(w.y),text:''};labels.push(l);sel={t:'label',id:l.id};setLabelMode(false);editLabel(l,true);return}
   {const hz=hot.slice().reverse().find(r=>w.x>r.x&&w.x<r.x+r.w&&w.y>r.y&&w.y<r.y+r.h);if(hz){ev.preventDefault();openVal(hz);return}}
   const h=hit(w);
@@ -939,7 +960,7 @@ function fixK(g){if(!g.every(e=>e.t==='anchor'||e.t==='winch'||(e.t==='pulley'&&
   for(const M of mechs())if(!M.B.length)for(const d of M.ds)if(d.e.t!=='winch'){const T=tetherK(d.e).filter(t=>t.c.n.some(n=>ids.has(n.e)));if(T.length)K.push({h:d.e,T})}
   return K}
 cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW(p);
-  if(stroke){stroke.push(w);dirty=true;return}if(!drag)return;
+  if(stroke){stroke.push(w);dirty=true;return}if(inkCur||inkRub){inkMove(w);return}if(!drag)return;
   if(drag.t==='pan'){view.x=drag.v.x+p.x-drag.p.x;view.y=drag.v.y+p.y-drag.p.y;dirty=true}
   else if(drag.t==='move'){const dx=w.x-drag.w.x,dy=w.y-drag.w.y;
     if(drag.K&&drag.K.length){const e0=drag.g[0],tx=Math.round((drag.o[0].x+dx)/5)*5-e0.x,ty=(e0.t==='anchor'?0:Math.round((drag.o[0].y+dy)/5)*5-e0.y),n=Math.ceil(Math.hypot(tx,ty)/8);
@@ -958,7 +979,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i}))break;an=null}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){if((drag.t==='move'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){if((drag.t==='move'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
@@ -1007,7 +1028,36 @@ $('labBtn').onclick=()=>setLabelMode(!labelMode);
 $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!showT;$('tenBtn').setAttribute('aria-pressed',showT);try{localStorage.setItem('polipastos-tensiones',showT?'1':'0')}catch(e){}dirty=true};
 $('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
-$('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
+$('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
+/* ---------- escritura a mano alzada (incompatible con ✎ Dibujar) ---------- */
+// los trazos se guardan en coordenadas del mundo, así se mueven y escalan con el dibujo; tienen su propio deshacer/rehacer
+let inkMode=false,ink=[],inkPast=[],inkFut=[],inkCur=null,inkRub=null,inkCol='#1d2430',inkW=3,inkEr=false;
+function inkSnap(){inkPast.push(ink.slice());if(inkPast.length>200)inkPast.shift();inkFut=[]}
+function inkUndo(){if(!inkPast.length){toast('Nada que deshacer');return}inkFut.push(ink);ink=inkPast.pop();dirty=true}
+function inkRedo(){if(!inkFut.length){toast('Nada que rehacer');return}inkPast.push(ink);ink=inkFut.pop();dirty=true}
+function setInk(v){inkMode=v;if(v){if(drawMode)$('drawBtn').click();if(labelMode)setLabelMode(false);sel=null;toast('Escribe con el ratón o el dedo. Ctrl+Z deshace, Ctrl+Y rehace; Esc para salir')}
+  inkCur=null;inkRub=null;$('inkBtn').setAttribute('aria-pressed',v);stage.classList.toggle('writing',v);stage.classList.toggle('erasing',v&&inkEr);ui();dirty=true}
+function inkHit(w){const r=10/view.s;for(let i=ink.length-1;i>=0;i--){const s=ink[i],q=r+s.w/2;for(let j=0;j<s.p.length;j++){const a=s.p[j],b=s.p[j+1]||a,dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((w.x-a.x)*dx+(w.y-a.y)*dy)/L2));
+  if(Math.hypot(w.x-a.x-t*dx,w.y-a.y-t*dy)<q)return i}}return -1}
+function inkDown(w){if(inkEr){inkRub={done:false};inkMove(w)}else{inkCur={p:[w],c:inkCol,w:inkW/view.s};dirty=true}}
+function inkMove(w){if(inkRub){const i=inkHit(w);if(i>=0){if(!inkRub.done){inkSnap();inkRub.done=true}ink=ink.slice();ink.splice(i,1);dirty=true}return}
+  const p=inkCur.p,l=p[p.length-1];if(Math.hypot(w.x-l.x,w.y-l.y)*view.s>=1.5){p.push(w);dirty=true}}
+function inkUp(){if(inkCur){inkSnap();ink=[...ink,inkCur];inkCur=null;dirty=true}inkRub=null}
+function inkPath(s){const p=s.p;ctx.strokeStyle=s.c;ctx.fillStyle=s.c;ctx.lineWidth=s.w;ctx.lineCap='round';ctx.lineJoin='round';
+  if(p.length===1){ctx.beginPath();ctx.arc(p[0].x,p[0].y,s.w/2,0,TAU);ctx.fill();return}
+  ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length-1;i++){const m={x:(p[i].x+p[i+1].x)/2,y:(p[i].y+p[i+1].y)/2};ctx.quadraticCurveTo(p[i].x,p[i].y,m.x,m.y)}ctx.lineTo(p.at(-1).x,p.at(-1).y);ctx.stroke()}
+function drawInk(){if(!ink.length&&!inkCur)return;ctx.save();ctx.setLineDash([]);for(const s of ink)inkPath(s);if(inkCur)inkPath(inkCur);ctx.restore()}
+$('inkBtn').onclick=()=>setInk(!inkMode);
+for(const b of document.querySelectorAll('#inkBar .sw'))b.onclick=()=>{inkCol=b.dataset.col;inkEr=false;stage.classList.remove('erasing');for(const x of document.querySelectorAll('#inkBar .sw'))x.setAttribute('aria-pressed',x===b);$('inkErase').setAttribute('aria-pressed',false)};
+$('inkThin').onclick=()=>{inkW=3;$('inkThin').setAttribute('aria-pressed',true);$('inkThick').setAttribute('aria-pressed',false)};
+$('inkThick').onclick=()=>{inkW=8;$('inkThick').setAttribute('aria-pressed',true);$('inkThin').setAttribute('aria-pressed',false)};
+$('inkErase').onclick=()=>{inkEr=!inkEr;$('inkErase').setAttribute('aria-pressed',inkEr);stage.classList.toggle('erasing',inkEr);if(inkEr)toast('Goma: pasa por encima de un trazo para borrarlo')};
+$('inkUndo').onclick=inkUndo;$('inkRedo').onclick=inkRedo;
+$('inkClear').onclick=()=>{if(!ink.length)return;inkSnap();ink=[];dirty=true;toast('Escritura borrada (↶ la recupera)')};
+/* nivel básico / avanzado */
+function setLevel(b){document.body.classList.toggle('basic',b);$('mBas').setAttribute('aria-pressed',b);$('mAdv').setAttribute('aria-pressed',!b);try{localStorage.setItem('polipastos-nivel',b?'basico':'avanzado')}catch(e){}}
+$('mBas').onclick=()=>setLevel(true);$('mAdv').onclick=()=>setLevel(false);
+try{setLevel(localStorage.getItem('polipastos-nivel')==='basico')}catch(e){}
 $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').onclick=fit;
 $('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');$('aBar').onclick=()=>addPiece('bar');$('aInc').onclick=()=>addPiece('incline');$('aLev').onclick=()=>addPiece('lever');
 $('ex').onchange=e=>{loadEx(e.target.value);e.target.value=''};
@@ -1027,7 +1077,9 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLow
 $('openBtn').onclick=()=>$('openFile').click();
 $('openFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{push();load(t);fit();toast('Diseño abierto')}).catch(()=>toast('No se pudo abrir el fichero'));e.target.value=''};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;
-  if(e.key==='d'||e.key==='D'){$('drawBtn').click()}else if(e.key==='t'||e.key==='T'){setLabelMode(!labelMode)}else if(e.key==='Escape'&&(drawMode||labelMode)){if(drawMode)$('drawBtn').click();if(labelMode)setLabelMode(false)}
+  if(inkMode&&(e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key.toLowerCase()==='z'||e.key.toLowerCase()==='y')){e.preventDefault();if(e.key.toLowerCase()==='y'||e.shiftKey)inkRedo();else inkUndo();return}
+  if(e.key==='e'||e.key==='E'){setInk(!inkMode)}else if(e.key==='Escape'&&inkMode){setInk(false)}
+  else if(e.key==='d'||e.key==='D'){$('drawBtn').click()}else if(e.key==='t'||e.key==='T'){setLabelMode(!labelMode)}else if(e.key==='Escape'&&(drawMode||labelMode)){if(drawMode)$('drawBtn').click();if(labelMode)setLabelMode(false)}
   else if(e.key==='Delete'||e.key==='Backspace'){if(sel){e.preventDefault();delSel()}}
   else if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}
   else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();hold=e.key==='ArrowUp'?1:-1}});
