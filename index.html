@@ -859,7 +859,7 @@ const coaxLead=e=>coaxOf(e)[0];
 function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
   let per=0;for(let i=1;i<pts.length;i++)per+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
   const p0=pts[0],pn=pts[pts.length-1],closed=Math.hypot(pn.x-p0.x,pn.y-p0.y)<Math.max(30/view.s,per*.2)&&per>60/view.s;
-  if(closed&&!hitAttach(p0,true)&&!els.some(e=>e.t==='hand'&&Math.hypot(p0.x-e.x,p0.y-e.y)<22/view.s)){const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cy=pts.reduce((s,p)=>s+p.y,0)/pts.length,ds=pts.map(p=>Math.hypot(p.x-cx,p.y-cy)),m=ds.reduce((a,b)=>a+b,0)/ds.length,sd=Math.sqrt(ds.reduce((s,d)=>s+(d-m)**2,0)/ds.length);
+  if(closed&&!hitAttach(p0,true)&&!hitAttach(pn,true)&&!els.some(e=>e.t==='hand'&&Math.hypot(p0.x-e.x,p0.y-e.y)<22/view.s)){const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cy=pts.reduce((s,p)=>s+p.y,0)/pts.length,ds=pts.map(p=>Math.hypot(p.x-cx,p.y-cy)),m=ds.reduce((a,b)=>a+b,0)/ds.length,sd=Math.sqrt(ds.reduce((s,d)=>s+(d-m)**2,0)/ds.length);
     push();endSim();
     if(sd/m<.13){const r=Math.max(20,Math.round(m/5)*5);sel={t:'el',id:add({t:'pulley',x:Math.round(cx),y:Math.round(cy),r,fixed:cy<500||cy>FLOOR-300,m:0}).id};toast('Polea '+(cy<500||cy>FLOOR-300?'fija':'móvil')+' de Ø'+r*2+' mm')}
     else{const x0=Math.min(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y));sel={t:'el',id:add({t:'load',x:Math.round(cx),y:Math.round(y0-20),m:20}).id};toast('Carga de 20 kg')}
@@ -869,7 +869,10 @@ function finishStroke(pts){if(pts.length<3)return;const tol=26/view.s;
   // cada punto del trazo (remuestreado) se asigna a la polea cuyo borde tiene más cerca; una polea queda rodeada solo si el trazo gira a su alrededor
   const st=6/view.s,R=[pts[0]];for(const p of pts)if(Math.hypot(p.x-R[R.length-1].x,p.y-R[R.length-1].y)>=st)R.push(p);
   const N=R.length,hd=R.map((p,i)=>i<N-1?Math.atan2(R[i+1].y-p.y,R[i+1].x-p.x):0),PL=els.filter(e=>e.t==='pulley'&&coaxLead(e)===e);
-  const own=R.map(p=>{let best=null,bd=1e9;for(const e of PL){const d=Math.hypot(p.x-e.x,p.y-e.y),g=Math.abs(d-e.r);if(d<e.r+tol&&g<bd){bd=g;best=e}}return best});
+  const own=R.map(p=>{let best=null,bd=1e9;for(const e of PL){const d=Math.hypot(p.x-e.x,p.y-e.y),g=Math.abs(d-e.r);if(d<e.r+tol&&g<bd){bd=g;best=e}}
+    // un bloque en paralelo se puede rodear con vueltas amplias: vale cualquier punto cercano cuyo centro de polea más próximo sea el del bloque
+    if(!best){let bc=1e9,bp=null;for(const e of PL){const d=Math.hypot(p.x-e.x,p.y-e.y);if(d<bc){bc=d;bp=e}}if(bp&&coaxOf(bp).length>1&&bc<bp.r*4+3*tol)best=bp}
+    return best});
   for(const e of PL){let i=0;while(i<N){if(own[i]!==e){i++;continue}let j=i;while(j+1<N&&(own[j+1]===e||(own[j+2]===e&&own[j+1]!==null&&false)||(j+2<N&&own[j+1]==null&&own[j+2]===e)))j++;
       // giro neto del trazo entre la entrada y la salida (robusto al temblor de la mano); el sentido sale del ángulo barrido alrededor del eje
       const dir=(k0,k1)=>{k0=Math.max(0,Math.min(N-1,k0));k1=Math.max(0,Math.min(N-1,k1));return Math.atan2(R[k1].y-R[k0].y,R[k1].x-R[k0].x)};
