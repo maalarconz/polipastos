@@ -48,6 +48,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .big small{font-size:22px;color:var(--ink);font-weight:600}.big small.kg{color:var(--mute);font-weight:500;margin-left:6px}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:10px;font-size:15px}
 .facts dt{color:var(--mute)}.facts dd{margin:0;font-weight:600;text-align:right}
+[hidden]{display:none!important}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .row label{font-size:14px;color:var(--mute);flex:1 1 100%}
 input[type=range]{flex:1;accent-color:var(--brass);height:44px;cursor:pointer;touch-action:none}
@@ -155,7 +156,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <option value="palCuerda">Palanca que levanta una carga con una cuerda</option>
         <option value="dos">Dos mecanismos: polea móvil y torno</option>
       </select></div>
-      <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
+      <div class="row" id="fileRow" hidden><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
       <input type="file" id="openFile" accept=".json,application/json" hidden>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
     </div>
@@ -1103,12 +1104,12 @@ $('undo').onclick=undo;$('clear').onclick=()=>{push();els=[];cables=[];labels=[]
 const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
 async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
-function unlockSave(){$('saveBtn').hidden=false;toast('Guardado en fichero activado: botón «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultará al recargar la página.')}
+function unlockSave(){$('fileRow').hidden=false;$('saveBtn').hidden=false;toast('Abrir y guardar ficheros activados: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
 function saveFile(){if($('saveBtn').hidden)return;const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`polipastos-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'polipastos',version:1,saved:d.toISOString(),...JSON.parse(save())},null,1)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $('saveBtn').onclick=saveFile;
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!$('saveBtn').hidden){e.preventDefault();saveFile()}});
-$('openBtn').onclick=()=>$('openFile').click();
+$('openBtn').onclick=()=>{if(!$('fileRow').hidden)$('openFile').click()};
 $('openFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{push();load(t);fit();toast('Diseño abierto')}).catch(()=>toast('No se pudo abrir el fichero'));e.target.value=''};
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;
   if(inkMode&&(e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key.toLowerCase()==='z'||e.key.toLowerCase()==='y')){e.preventDefault();if(e.key.toLowerCase()==='y'||e.shiftKey)inkRedo();else inkUndo();return}
