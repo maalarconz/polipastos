@@ -1074,6 +1074,12 @@ function tetherK(h){return cables.filter(c=>c.n.length>1&&(c.n[0].e===h.id||c.n[
 function tether(h,T){for(let it=0;it<30;it++){let worst=0;for(const{c,L0}of T){const p=path(c);if(!p)continue;const first=c.n[0].e===h.id,
     g=first?p.g[0]:p.g[p.g.length-1],q=first?p.segs[0].p2:p.segs[p.segs.length-1].p1,dx=g.x-q.x,dy=g.y-q.y,d=Math.hypot(dx,dy)||1,err=clen(c)-L0;
     worst=Math.max(worst,Math.abs(err));h.x-=dx/d*err;h.y-=dy/d*err}if(worst<.05)break}h.y=Math.max(20,Math.min(FLOOR,h.y))}
+// recoloca las piezas de un mecanismo al mover un apoyo sin cambiar la longitud de las cuerdas. Si sobra una pieza (mecanismo sin manos), una se queda quieta:
+// primero el bloque del plano, luego cada una de las otras; si ninguna vale, se reparte el ajuste entre todas
+function fixSolve(k){if(k.rows.length>=k.B.length)return newtonY(k.B,k.rows,k.L0)&&k.B.every(bodyOK);
+  const old=snap(),back=()=>{for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.th=o.th;x.ang=o.ang;x.pos=o.pos}}};
+  if(k.rows.length===k.B.length-1)for(const o of [...k.B].sort((x,y)=>(y.inc?1:0)-(x.inc?1:0))){const S=k.B.filter(x=>x!==o);if(newtonY(S,k.rows,k.L0)&&k.B.every(bodyOK))return true;back()}
+  if(newtonMN(k.B,k.rows,k.L0)&&k.B.every(bodyOK))return true;back();return false}
 function fixK(g){if(!g.every(e=>e.t==='anchor'||e.t==='winch'||(e.t==='pulley'&&e.fixed)))return null;const ids=new Set(g.map(e=>e.id)),K=[];
   for(const M of mechs()){if(!M.B.length||!M.cs.some(c=>c.n.some(n=>ids.has(n.e))))continue;const all=M.cs.filter(c=>path(c)),{J}=jac(M.B,null,all),rows=all.filter((c,i)=>J[i].some(v=>Math.abs(v)>1e-6));
     if(rows.length)K.push({B:M.B,rows,L0:rows.map(clen)})}
@@ -1085,7 +1091,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
   else if(drag.t==='move'){const dx=w.x-drag.w.x,dy=w.y-drag.w.y;
     if(drag.K&&drag.K.length){const e0=drag.g[0],tx=Math.round((drag.o[0].x+dx)/5)*5-e0.x,ty=(e0.t==='anchor'?0:Math.round((drag.o[0].y+dy)/5)*5-e0.y),n=Math.ceil(Math.hypot(tx,ty)/8);
       for(let i=0;i<n;i++){const old=snap(),mv=()=>{for(const e of drag.g){e.x+=tx/n;e.y+=ty/n}};mv();
-        if(!drag.K.every(k=>k.h?(tether(k.h,k.T),true):newtonY(k.B,k.rows,k.L0)&&k.B.every(bodyOK))||minSeg()<4){for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.th=o.th;x.ang=o.ang;x.pos=o.pos}}break}}}
+        if(!drag.K.every(k=>k.h?(tether(k.h,k.T),true):fixSolve(k))||minSeg()<4){for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.th=o.th;x.ang=o.ang;x.pos=o.pos}}break}}}
     else drag.g.forEach((e,i)=>{e.x=Math.round((drag.o[i].x+dx)/5)*5;e.y=e.t==='anchor'?0:e.t==='incline'?FLOOR:Math.round((drag.o[i].y+dy)/5)*5});drag.moved=true;an=null;dirty=true}
   else if(drag.t==='lev-f'){const f=drag.e.f[drag.i];f.s=Math.round(levProj(drag.e,w).s*1000)/1000;drag.moved=true;dirty=true;an=null;levInfo(drag.e)}
   else if(drag.t==='lev-v'){const e=drag.e,P={x:e.x,y:e.y};e.pts[drag.i]=levR(e,w);levRebase(e,levProj(e,P).s);drag.moved=true;dirty=true;an=null;levInfo(e)}
