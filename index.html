@@ -321,7 +321,9 @@ function minSeg(){let m=1e9;for(const c of cables){const p=path(c);if(!p)continu
 // tramo más corto que llega al gancho de una carga, polea o pieza (no a una mano): la carga se para antes de chocar con la polea
 function minHookSeg(){let m=1e9;for(const c of cables){const p=path(c);if(!p)continue;p.segs.forEach((S,k)=>{const a=p.g[k],b=p.g[k+1];if(a.k==='hook'&&b.k==='hook')return;
   if((a.k==='hook'&&a.e.t!=='hand')||(b.k==='hook'&&b.e.t!=='hand'))m=Math.min(m,Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y))})}return m}
-const HOOK_MIN=70;// mm de cuerda que quedan, como mínimo, entre la polea y el gancho
+const HOOK_MIN=25;
+// cuánto se mete la caja de una carga dentro de alguna polea (0 si no se tocan)
+function boxPen(){let m=0;for(const L of els)if(L.t==='load'){const w=boxW(L)/2,y0=L.y+12,y1=L.y+20+boxH(L);for(const P of els)if(P.t==='pulley'){const cx=Math.max(L.x-w,Math.min(L.x+w,P.x)),cy=Math.max(y0,Math.min(y1,P.y));m=Math.max(m,P.r+6-Math.hypot(P.x-cx,P.y-cy))}}return m}// mm de cuerda que quedan, como mínimo, entre la polea y el gancho
 function bounds(sim){for(const b of sim.B)if((b.inc||b.bar||b.lev)&&!bodyOK(b))return false;if(sim.D.t==='lever'&&!levOK(sim.D.e))return false;for(const b of sim.B)if(!b.inc&&!b.bar&&!b.lev)for(const m of b.mem){
     if(m.t==='pulley'&&(m.y-m.r<40||grpBottom(m)>FLOOR))return false;if(m.t==='load'&&(m.y<40||m.y+20+boxH(m)>FLOOR))return false}
   const h=sim.D.e;if(sim.D.t==='hand'&&(h.y<20||h.y>FLOOR))return false;return true}
@@ -360,10 +362,10 @@ function settle1(C,dt){if(!C||C.dead||C.still)return;const B=C.B.filter(b=>b.m>0
 function bodyOK(b){if(b.lev)return levOK(b.mem[0]);if(b.inc)return incOK(b.mem[0]);if(b.bar)return b.mem[0].y>40&&b.mem[0].y<FLOOR-20;return b.mem.every(m=>m.t==='pulley'?grpBottom(m)<FLOOR:m.y+20+boxH(m)<FLOOR)}
 function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}};
   if(!sim.pre.size)rotTrack(sim);
-  const h0=minHookSeg();
+  const h0=minHookSeg(),b0=boxPen();
   if(v){sim.D.e.x+=v.x;sim.D.e.y+=v.y}else{if(sim.D.t==='hand')sim.D.u=handDir(sim.D.e)||sim.D.u;moveD(sim.D,dq)}const ok=newtonY(B,sim.rows,sim.L0);sim.still=false;
   const h1=ok?minHookSeg():0;
-  if(!ok||!bounds(sim)||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)){restore();return false}
+  if(!ok||!bounds(sim)||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||(ok&&boxPen()>Math.max(0,b0+.01))){restore();return false}
   sim.q+=dq;rotTrack(sim);dirty=true;return true}
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}endSim();refresh()}
 
@@ -1017,7 +1019,9 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
   else if(drag.t==='ramp-box'){const e=drag.e,r=ramp(e),t=(w.x-r.V.x)*r.u.x+(w.y-r.V.y)*r.u.y;e.pos=Math.max(0,Math.min(1,t/e.S));drag.moved=true;dirty=true}
   else if(drag.t==='tether'){const e=drag.e;e.x=w.x+drag.off.x;e.y=w.y+drag.off.y;tether(e,drag.T);drag.moved=true;an=null;dirty=true}
   else if(drag.t==='hand'){const S=startSim(drag.M);if(!S)return;const h=S.D.e,tx=w.x+drag.off.x,ty=w.y+drag.off.y;// la mano sigue al puntero en cualquier dirección
-    const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i}))break;an=null}
+    const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;let blocked=false;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i})){blocked=true;break}
+    // si la carga ya no puede subir más, la mano no se atasca: gira alrededor de la polea con la cuerda tensa (sin cambiar su longitud)
+    if(blocked){const T=tetherK(h);if(T.length){const ox=h.x,oy=h.y;h.x=tx;h.y=ty;tether(h,T);if(minSeg()<4||h.y<20||h.y>FLOOR||T.some(t=>Math.abs(clen(t.c)-t.L0)>1)){h.x=ox;h.y=oy}dirty=true}}an=null}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
 const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
