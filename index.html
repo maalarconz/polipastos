@@ -318,6 +318,10 @@ function startSim(M){if(sims.has(M.key))return sims.get(M.key);const a=analyze(M
   const ids=new Set([...a.B.flatMap(b=>b.mem.map(m=>m.id)),a.D.e.id]),S={key:M.key,ids,home:snap(),D:a.D,B:a.B,rows:a.rows,L0:a.rows.map(clen),dir:a.dir,q:0,pre:new Map()};sims.set(M.key,S);return S}
 function endSim(){sims.clear();sws.clear()}
 function minSeg(){let m=1e9;for(const c of cables){const p=path(c);if(!p)continue;for(const S of p.segs){const k=p.segs.indexOf(S);if(p.g[k].k==='hook'&&p.g[k+1].k==='hook')continue;m=Math.min(m,Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y))}}return m}
+// tramo más corto que llega al gancho de una carga, polea o pieza (no a una mano): la carga se para antes de chocar con la polea
+function minHookSeg(){let m=1e9;for(const c of cables){const p=path(c);if(!p)continue;p.segs.forEach((S,k)=>{const a=p.g[k],b=p.g[k+1];if(a.k==='hook'&&b.k==='hook')return;
+  if((a.k==='hook'&&a.e.t!=='hand')||(b.k==='hook'&&b.e.t!=='hand'))m=Math.min(m,Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y))})}return m}
+const HOOK_MIN=70;// mm de cuerda que quedan, como mínimo, entre la polea y el gancho
 function bounds(sim){for(const b of sim.B)if((b.inc||b.bar||b.lev)&&!bodyOK(b))return false;if(sim.D.t==='lever'&&!levOK(sim.D.e))return false;for(const b of sim.B)if(!b.inc&&!b.bar&&!b.lev)for(const m of b.mem){
     if(m.t==='pulley'&&(m.y-m.r<40||grpBottom(m)>FLOOR))return false;if(m.t==='load'&&(m.y<40||m.y+20+boxH(m)>FLOOR))return false}
   const h=sim.D.e;if(sim.D.t==='hand'&&(h.y<20||h.y>FLOOR))return false;return true}
@@ -356,8 +360,10 @@ function settle1(C,dt){if(!C||C.dead||C.still)return;const B=C.B.filter(b=>b.m>0
 function bodyOK(b){if(b.lev)return levOK(b.mem[0]);if(b.inc)return incOK(b.mem[0]);if(b.bar)return b.mem[0].y>40&&b.mem[0].y<FLOOR-20;return b.mem.every(m=>m.t==='pulley'?grpBottom(m)<FLOOR:m.y+20+boxH(m)<FLOOR)}
 function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}};
   if(!sim.pre.size)rotTrack(sim);
+  const h0=minHookSeg();
   if(v){sim.D.e.x+=v.x;sim.D.e.y+=v.y}else{if(sim.D.t==='hand')sim.D.u=handDir(sim.D.e)||sim.D.u;moveD(sim.D,dq)}const ok=newtonY(B,sim.rows,sim.L0);sim.still=false;
-  if(!ok||!bounds(sim)||minSeg()<4){restore();return false}
+  const h1=ok?minHookSeg():0;
+  if(!ok||!bounds(sim)||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)){restore();return false}
   sim.q+=dq;rotTrack(sim);dirty=true;return true}
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}endSim();refresh()}
 
