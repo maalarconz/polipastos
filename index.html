@@ -354,7 +354,8 @@ function newtonY(B,rows,L0){for(let it=0;it<25;it++){const res=rows.map((c,i)=>c
 /* gravedad: cada carga o bloque móvil oscila en horizontal hasta quedar colgando en equilibrio, con la cuerda tensa */
 function settleCtx(M){if(sims.has(M.key))return sims.get(M.key);if(sws.has(M.key))return sws.get(M.key);const B=M.B;if(!B.length)return null;
   const all=M.cs.filter(c=>path(c)),{J}=jac(B,null,all),rows=all.filter((c,i)=>J[i].some(v=>Math.abs(v)>1e-6));let C={dead:true};
-  if(rows.length===B.length&&lsolve(rows.map(c=>J[all.indexOf(c)]),B.map(()=>0)))C={B,rows,L0:rows.map(clen)};sws.set(M.key,C);return C}
+  if(rows.length===B.length&&lsolve(rows.map(c=>J[all.indexOf(c)]),B.map(()=>0)))C={B,rows,L0:rows.map(clen)};
+  else if(!M.ds.length&&rows.length&&rows.length===B.length-1)C={B,rows,L0:rows.map(clen),grav:true};sws.set(M.key,C);return C}
 const moveBX=(b,d)=>{for(const m of b.mem)m.x+=d};
 // giro del bloque alrededor del centro de sus poleas
 const moveBR=(b,d)=>{const cx=b.mem.reduce((s,e)=>s+e.x,0)/b.mem.length,cy=b.mem.reduce((s,e)=>s+e.y,0)/b.mem.length,c=Math.cos(d),n=Math.sin(d);
@@ -367,7 +368,17 @@ function settleBars(){for(const a of ans){if(!a.ok||!a.B)continue;for(const b of
     e.x+=eps;const Lp=rows.map(clen);e.x-=2*eps;const Lm=rows.map(clen);e.x+=eps;const Gx=rows.reduce((s,c,i)=>s+Ts[i]*(Lp[i]-Lm[i])/(2*eps),0),k=Ts.reduce((s,t)=>s+Math.abs(t),0)/400;
     if(Math.abs(Gx)<.05||k<1e-6)continue;const dx=Math.max(-15,Math.min(15,-Gx/k*.5)),old=snap();e.x+=dx;
     if(!newtonY(a.B,rows,L0)||!a.B.every(bodyOK)||minSeg()<4){for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.ang=o.ang;x.pos=o.pos}}}else{dirty=true;an=null}}}}
-function settle1(C,dt){if(!C||C.dead||C.still)return;const B=C.B.filter(b=>b.m>0&&!b.inc);if(!B.length)return;
+// sin manos: cada carga colgada se balancea como un péndulo (las demás piezas quietas en ese paso); «damp» = amortiguación
+function swingG(C,dt,damp){C.S=C.S||new Map();C.sv=C.sv||new Map();const V=()=>-G*C.B.reduce((s,b)=>s+cgMY(b),0),e=.5;let moving=false;
+  for(const b of C.B){if(b.inc||b.lev||b.bar||!(b.m>0))continue;let S=C.S.get(b.k);
+    if(S===undefined){S=null;for(const o of C.B.filter(x=>x!==b).sort((x,y)=>(y.inc?1:0)-(x.inc?1:0))){const S2=C.B.filter(x=>x!==o),{J}=jac(S2,null,C.rows);if(lsolve(J,C.rows.map(()=>0))){S=S2;break}}C.S.set(b.k,S)}
+    if(!S)continue;const old=snap(),back=()=>{for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.ang=o.ang;x.pos=o.pos}}};
+    moveBX(b,e);if(!newtonY(S,C.rows,C.L0)){back();continue}const vp=V();back();moveBX(b,-e);if(!newtonY(S,C.rows,C.L0)){back();continue}const vm=V();back();
+    const g=(vp-vm)/(2*e);let v=C.sv.get(b.k)||0;v=(v-g/b.m*1000*dt)*Math.exp(-damp*dt);const dx=Math.max(-40,Math.min(40,v*dt));
+    moveBX(b,dx);if(!newtonY(S,C.rows,C.L0)||!bodyOK(b)||minSeg()<4||boxPen()>0){back();v=0}C.sv.set(b.k,v);if(Math.abs(v)>2||Math.abs(g)>.5)moving=true}
+  return moving}
+function settle1(C,dt){if(!C||C.dead||C.still)return;
+  if(C.grav){const mv=swingG(C,dt,2.5);dirty=true;const t=performance.now();if(!C.uiT||t-C.uiT>150){C.uiT=t;an=null}if(!mv){C.still=true;an=null;ui()}return}const B=C.B.filter(b=>b.m>0&&!b.inc);if(!B.length)return;
   const V=()=>-G*C.B.reduce((s,b)=>s+cgMY(b),0),e=.5;let moving=false;C.v=C.v||new Map();
   for(const b of B){const old=snap(),back=()=>{for(const x of els){const o=old.get(x.id);if(o){x.x=o.x;x.y=o.y;x.ang=o.ang;x.pos=o.pos}}};
     moveBX(b,e);if(!newtonY(C.B,C.rows,C.L0)){back();continue}const vp=V();back();moveBX(b,-e);if(!newtonY(C.B,C.rows,C.L0)){back();continue}const vm=V();back();
@@ -389,6 +400,10 @@ function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els
   sim.q+=dq;rotTrack(sim);dirty=true;return true}
 // «Soltar»: el mecanismo sin manos se mueve solo con la gravedad (a tiempo real) hasta que algo hace tope
 let fall=null,fallHome=null;
+// corrección de mínima norma: vuelve a dejar cada cuerda con su longitud cuando hay más cuerpos que cuerdas
+function newtonMN(B,rows,L0){for(let it=0;it<25;it++){const res=rows.map((c,i)=>clen(c)-L0[i]);if(!res.every(isFinite))return false;if(Math.max(0,...res.map(Math.abs))<1e-3)return true;
+    const{J}=jac(B,null,rows),nr=rows.length,A=[...Array(nr)].map((_,p)=>[...Array(nr)].map((_,q)=>J[p].reduce((s,v,j)=>s+v*J[q][j],0))),y=lsolve(A,res.map(v=>-v));if(!y)return false;
+    B.forEach((b,j)=>moveB(b,Math.max(-200,Math.min(200,rows.reduce((s,_,i)=>s+J[i][j]*y[i],0)))))}return false}
 function gravNow(F){const{J}=jac(F.B,null,F.rows);return gravSolve(F.B,F.rows,J)}
 function startFall(a){if(!a||!a.grav||!a.grav.moving||fall)return;if(!fallHome)fallHome=snap();fall={B:a.B,rows:a.rows,L0:a.rows.map(clen),v:0,n:a.grav.n,pre:new Map()};rotTrack(fall);ui()}
 function stopFall(msg){fall=null;an=null;ui();if(msg)toast(msg)}
@@ -397,10 +412,10 @@ function fallStep(dt){const F=fall,steps=Math.max(1,Math.ceil(Math.abs(F.v*dt)/8
     if(Math.abs(F.v)<1e-6&&Math.abs(Q)<=g.Ffr+1e-6){stopFall('Se ha parado: el rozamiento lo sujeta');return}
     const sg=Math.sign(F.v)||Math.sign(Q),acc=(Q-sg*g.Ffr)/g.Meff*1000;let v=F.v+acc*h;if(F.v&&Math.sign(v)!==Math.sign(F.v)){F.v=0;continue}F.v=v;
     const old=snap(),h0=minHookSeg(),b0=boxPen(),back=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}};
-    F.B.forEach((b,j)=>moveB(b,n[j]*v*h));const ok=newtonY(F.B,F.rows,F.L0),h1=ok?minHookSeg():0;
+    F.B.forEach((b,j)=>moveB(b,n[j]*v*h));const ok=newtonMN(F.B,F.rows,F.L0),h1=ok?minHookSeg():0;
     if(!ok||!bounds({B:F.B,D:{t:'-',e:{}}})||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||boxPen()>Math.max(0,b0+.01)){back();stopFall('Ha llegado al tope');dirty=true;return}
     rotTrack(F)}
-  dirty=true}
+  swingG(F,dt,.7);dirty=true}
 function fallBack(){if(!fallHome)return;for(const e of els){const o=fallHome.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}fallHome=null;fall=null;refresh()}
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}endSim();refresh()}
 
