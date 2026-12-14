@@ -19,6 +19,7 @@ Simulador web de poleas, polipastos y tornos que funciona en el navegador, sin i
 - Las **poleas fijas** se sujetan al techo o, si las colocas en la mitad de abajo del lienzo, **al suelo** (como los tornos). Las poleas giran con la cuerda.
 - Cada carga muestra su **vector peso** `P = m · g` en newtons.
 - La **gravedad** tira de las cargas y de los bloques móviles: si los sueltas desplazados, oscilan hasta quedar colgando en equilibrio con la cuerda tensa. Un bloque de varias poleas que no queda sostenido por igual se **inclina** hasta que su centro de gravedad queda bajo el punto que lo sujeta.
+- **Sin manos, lo mueve la gravedad**: si en un mecanismo no hay mano ni torno y las cargas (colgadas o sobre un plano inclinado) solo pueden moverse de una manera, el panel dice qué sube y qué baja, la aceleración, las fuerzas que tiran y las que frenan (incluido el rozamiento del plano), la fuerza neta y la tensión de la cuerda. Si el rozamiento lo sujeta o los pesos se compensan, indica «En equilibrio». Con «▶ Soltar» se mueve solo a tiempo real hasta que algo hace tope, y «↺ Volver al inicio» lo deja como estaba.
 - Debajo de cada fuerza F se muestra su equivalente en kg.
 - **Etiquetas** (tecla T): añade etiquetas de texto en el lienzo que se pueden mover, editar (doble clic) y borrar, y se guardan con el diseño.
 - **Tensiones**: muestra la tensión de cada cuerda sobre sus tramos y la fuerza que soporta el soporte de cada polea fija y la varilla de cada polea móvil.

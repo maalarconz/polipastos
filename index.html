@@ -58,6 +58,9 @@ select{width:100%}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left:0}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gT{font:700 30px/1.1 "Barlow Condensed",Barlow,sans-serif;color:var(--motor);margin:6px 0 2px}.gS{font-size:15px;color:var(--mute);margin-bottom:6px}
+.gtab{width:100%;border-collapse:collapse;font-size:15px}.gtab td{padding:5px 0;border-bottom:1px solid var(--line);color:var(--mute)}.gtab td.n{text-align:right;font-weight:600;color:var(--ink);white-space:nowrap}.gtab tr.net td{color:var(--ink);font-weight:700}
+.gB{display:flex;gap:10px;margin-top:12px}.gB .btn{flex:1}.btn.go{background:var(--motor);color:#fff;border-color:transparent}.btn:disabled{opacity:.45;cursor:default}
 .btn.f{color:var(--motor)}.btn.o{color:var(--out)}
 .empty{color:var(--mute);font-size:14px;margin:0}
 .tbl h2{font-size:22px;margin:0 0 8px}
@@ -104,9 +107,10 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
   <aside>
     <div class="row" style="margin-bottom:12px"><div class="seg" role="group" aria-label="Nivel"><button id="mBas" aria-pressed="false" title="Oculta las piezas y opciones avanzadas">Básico</button><button id="mAdv" aria-pressed="true" title="Muestra todas las piezas y opciones">Avanzado</button></div></div>
     <div class="card">
-      <span class="lbl">Fuerza necesaria para sostener la carga<span id="mechL"></span></span>
+      <span class="lbl"><span id="outL">Fuerza necesaria para sostener la carga</span><span id="mechL"></span></span>
       <div class="big" id="outF">—</div>
-      <dl class="facts">
+      <div id="gravBox" hidden></div>
+      <dl class="facts" id="facts">
         <dt>Peso que se levanta</dt><dd id="fW">—</dd>
         <dt>Ventaja mecánica (P / F)</dt><dd id="fVM">—</dd>
         <dt>Recorrido de la carga</dt><dd id="fRun">—</dd>
@@ -263,6 +267,21 @@ function jac(B,D,rows){const eps=.5,L0=rows.map(clen),J=rows.map(()=>[]),Jq=[];
 // carga sobre un plano inclinado: fuerza que tiene que hacer la cuerda a lo largo de la rampa (según suba, se sujete o baje)
 function incW(e){const a=e.a*Math.PI/180,P=(e.m||0)*G,Px=P*Math.sin(a),Fr=(e.mu||0)*P*Math.cos(a),m=e.mode||'up';return m==='up'?Px+Fr:m==='down'?Px-Fr:Math.max(0,Px-Fr)}
 function incOK(e){const r=ramp(e),lim=(r.bw/2+10)/e.S;return(e.pos??.5)>=lim-1e-9&&(e.pos??.5)<=1-lim+1e-9}
+/* ---------- efecto gravedad: mecanismo sin manos con un solo grado de libertad ----------
+   n: cuánto se mueve cada cuerpo (mm, + = baja; en un plano, + = baja por la rampa) por cada mm del movimiento; Q: fuerza de la gravedad a favor del movimiento;
+   Ffr: rozamiento máximo; a: aceleración (m/s²) del cuerpo que más se mueve; T: tensión de cada cuerda (equilibrio dinámico, por mínimos cuadrados) */
+function gravSolve(B,rows,Jy){if(B.some(b=>b.lev||b.bar))return null;const nB=B.length;let n=null;
+  for(let j=0;j<nB&&!n;j++){const A=rows.map((_,i)=>Jy[i].filter((_,k)=>k!==j)),x=lsolve(A,rows.map((_,i)=>-Jy[i][j]));if(x){n=[];let q=0;for(let k=0;k<nB;k++)n.push(k===j?1:x[q++])}}
+  if(!n)return null;const mx=Math.max(...n.map(Math.abs));n=n.map(v=>v/mx);
+  const inc=b=>{const e=b.mem[0],a=e.a*Math.PI/180,P=(e.m||0)*G;return{Px:P*Math.sin(a),Fm:(e.mu||0)*P*Math.cos(a)}};
+  const Wg=B.map(b=>b.inc?inc(b).Px:b.m*G),Fm=B.map(b=>b.inc?inc(b).Fm:0);
+  let Q=n.reduce((s,v,j)=>s+v*Wg[j],0);if(Q<0){n=n.map(v=>-v);Q=-Q}
+  const Ffr=n.reduce((s,v,j)=>s+Math.abs(v)*Fm[j],0),Meff=B.reduce((s,b,j)=>s+b.m*n[j]*n[j],0);if(Meff<1e-9&&Q>1e-6)return null;
+  const moving=Q>Ffr+1e-6&&Q>1e-3,a=moving?(Q-Ffr)/Meff:0;
+  const fr=n.map((v,j)=>!Fm[j]||Math.abs(v)<1e-9?0:moving?Fm[j]*Math.sign(v):Q*Fm[j]*Math.abs(v)/(Ffr*v));
+  const rhs=B.map((b,j)=>Wg[j]-fr[j]-b.m*n[j]*a),A=B.map((_,j)=>rows.map((_,i)=>Jy[i][j])),nr=rows.length,
+    N=[...Array(nr)].map((_,p)=>[...Array(nr)].map((_,q)=>A.reduce((s,r)=>s+r[p]*r[q],0))),bb=[...Array(nr)].map((_,p)=>A.reduce((s,r,j)=>s+r[p]*rhs[j],0)),T=lsolve(N,bb);
+  if(!T)return null;return{n,Q,Ffr,Meff,a,moving,Wg,fr,T,slack:T.some(t=>t<-1e-3)}}
 function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0]:null,r={M,B,D,T:new Map()};
   if(M.ds.length>1){r.msg='Este mecanismo tiene más de una mano o torno: deja solo uno';return r}
   if(!B.length){r.msg='Añade una carga o una polea móvil a este mecanismo';return r}
@@ -270,6 +289,7 @@ function analyze(M){const S=sims.get(M.key),B=M.B,D=S?S.D:M.ds.length===1?M.ds[0
   const all=M.cs.filter(c=>path(c)),{J,Jq}=jac(B,D,all),rows=[],Jy=[],Jd=[];
   all.forEach((c,i)=>{const q=Jq[i]||0;if(J[i].some(v=>Math.abs(v)>1e-6)||Math.abs(q)>1e-6){rows.push(c);Jy.push(J[i]);Jd.push(q)}});
   r.rows=rows;
+  if(!M.ds.length&&rows.length&&rows.length===B.length-1){const g=gravSolve(B,rows,Jy);if(g){r.grav=g;rows.forEach((c,i)=>r.T.set(c.id,g.T[i]));r.Wsum=B.reduce((a,b)=>a+b.m*G,0);return r}}
   if(rows.length<B.length){r.msg='Hay una carga o polea móvil que no sostiene ninguna cuerda';return r}
   if(rows.length>B.length&&D&&D.e.t==='bar'&&M.ds.length===1){
     // tirador colgado (sin nada que tire de él): pieza libre en equilibrio. Una cuerda que tendría tensión negativa queda floja y el tirador cae hasta colgar de las demás
@@ -367,12 +387,27 @@ function step(sim,dq,v){const B=sim.B,old=snap(),restore=()=>{for(const e of els
   const h1=ok?minHookSeg():0;
   if(!ok||!bounds(sim)||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||(ok&&boxPen()>Math.max(0,b0+.01))){restore();return false}
   sim.q+=dq;rotTrack(sim);dirty=true;return true}
+// «Soltar»: el mecanismo sin manos se mueve solo con la gravedad (a tiempo real) hasta que algo hace tope
+let fall=null,fallHome=null;
+function gravNow(F){const{J}=jac(F.B,null,F.rows);return gravSolve(F.B,F.rows,J)}
+function startFall(a){if(!a||!a.grav||!a.grav.moving||fall)return;if(!fallHome)fallHome=snap();fall={B:a.B,rows:a.rows,L0:a.rows.map(clen),v:0,n:a.grav.n,pre:new Map()};rotTrack(fall);ui()}
+function stopFall(msg){fall=null;an=null;ui();if(msg)toast(msg)}
+function fallStep(dt){const F=fall,steps=Math.max(1,Math.ceil(Math.abs(F.v*dt)/8));const h=dt/steps;
+  for(let k=0;k<steps;k++){const g=gravNow(F);if(!g){stopFall('Se ha parado');return}let n=g.n,Q=g.Q;if(n.reduce((s,v,j)=>s+v*F.n[j],0)<0){n=n.map(v=>-v);Q=-Q}F.n=n;
+    if(Math.abs(F.v)<1e-6&&Math.abs(Q)<=g.Ffr+1e-6){stopFall('Se ha parado: el rozamiento lo sujeta');return}
+    const sg=Math.sign(F.v)||Math.sign(Q),acc=(Q-sg*g.Ffr)/g.Meff*1000;let v=F.v+acc*h;if(F.v&&Math.sign(v)!==Math.sign(F.v)){F.v=0;continue}F.v=v;
+    const old=snap(),h0=minHookSeg(),b0=boxPen(),back=()=>{for(const e of els){const o=old.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}};
+    F.B.forEach((b,j)=>moveB(b,n[j]*v*h));const ok=newtonY(F.B,F.rows,F.L0),h1=ok?minHookSeg():0;
+    if(!ok||!bounds({B:F.B,D:{t:'-',e:{}}})||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||boxPen()>Math.max(0,b0+.01)){back();stopFall('Ha llegado al tope');dirty=true;return}
+    rotTrack(F)}
+  dirty=true}
+function fallBack(){if(!fallHome)return;for(const e of els){const o=fallHome.get(e.id);if(o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}fallHome=null;fall=null;refresh()}
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}endSim();refresh()}
 
 /* ---------- edición ---------- */
 const save=()=>JSON.stringify({els,cables,nid,labels});
-function load(s){const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();refresh()}
-function push(){undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
+function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();refresh()}
+function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
 function refresh(){dirty=true;an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
 function add(o){o.id=nid++;if(o.t==='pulley'&&o.grp==null)o.grp=o.id;els.push(o);return o}
@@ -448,7 +483,9 @@ function vlab(x,y,m,sub,val,col,al,unit){const px=1/view.s;ctx.textBaseline='mid
   ctx.font=`600 ${14*px}px Barlow`;const t3=unit==='kg'?' = '+nf(val/G,1)+' kg':' = '+nf(val,1)+' N',w3=ctx.measureText(t3).width,W=w1+w2+w3,x0=al==='right'?x-W:al==='center'?x-W/2:x;
   ctx.fillStyle=css('--paper');ctx.globalAlpha=.88;ctx.fillRect(x0-4*px,y-11*px,W+8*px,22*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.textAlign='left';
   ctx.font=`600 ${15*px}px Barlow`;ctx.fillText(t1,x0,y);if(sub){ctx.font=`600 ${11*px}px Barlow`;ctx.fillText(sub,x0+w1+px,y+5*px)}ctx.font=`600 ${14*px}px Barlow`;ctx.fillText(t3,x0+w1+w2,y);return{x:x0-4*px,y:y-11*px,w:W+8*px,h:22*px}}
-function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc=css('--weight'),red=css('--motor'),mute=css('--mute'),cN='#2f6fd1',cR='#d9822b';
+function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,ga=ans.find(a=>a.grav&&a.B.some(b=>b.inc&&b.mem[0]===e)),gj=ga?ga.B.findIndex(b=>b.inc&&b.mem[0]===e):-1;
+  if(ga){const v=ga.grav.fr[gj];f.Fr=Math.abs(v);f.Frd=v>0?1:-1}
+  const out=css('--out'),wc=css('--weight'),red=css('--motor'),mute=css('--mute'),cN='#2f6fd1',cR='#d9822b';
   // cuña
   const gr=ctx.createLinearGradient(r.R.x,r.T.y,r.V.x,FLOOR);gr.addColorStop(0,'#dfe6ee');gr.addColorStop(1,'#b9c5d2');ctx.fillStyle=gr;ctx.strokeStyle='#5d6a79';ctx.lineWidth=Math.max(2*px,3);ctx.lineJoin='round';
   ctx.beginPath();ctx.moveTo(r.V.x,r.V.y);ctx.lineTo(r.T.x,r.T.y);ctx.lineTo(r.R.x,r.R.y);ctx.closePath();ctx.fill();ctx.stroke();
@@ -477,10 +514,10 @@ function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,out=css('--out'),wc
   const roped=cables.some(c=>c.n.some(n=>n.e===e.id));
   if(roped){for(const c of cables){const i=c.n.findIndex(n=>n.e===e.id);if(i!==0&&i!==c.n.length-1)continue;const p=path(c);if(!p)continue;
       const h=i===0?p.g[0]:p.g[p.g.length-1],q=i===0?p.segs[0].p2:p.segs[p.segs.length-1].p1,L=Math.hypot(q.x-h.x,q.y-h.y)||1,T=an&&an.Tall?an.Tall.get(c.id):null,F=T!=null?Math.abs(T):f.F;
-      if(F>.01)V(h.x,h.y,(q.x-h.x)/L*D(F),(q.y-h.y)/L*D(F),red,5,false,'F','',F)}}
+      if(F>.01)V(h.x,h.y,(q.x-h.x)/L*D(F),(q.y-h.y)/L*D(F),ga?css('--ink'):red,5,false,ga?'T':'F','',F)}}
   if(f.F>.01&&!roped){const fo={x:g.x+r.u.x*f.Fd*(r.bw/2+4),y:g.y+r.u.y*f.Fd*(r.bw/2+4)};V(fo.x,fo.y,r.u.x*f.Fd*D(f.F),r.u.y*f.Fd*D(f.F),red,5,false,'F','',f.F)}
   // etiquetas en la punta de cada flecha, hacia fuera
-  for(const t of tip){if(t.m==='F'&&!t.sub){const x=t.x+r.N.x*40*px,y=t.y+r.N.y*40*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');kgL(x-28*px,y+2*px,t.val);continue}if(t.sub==='R'){const x=t.x-t.ux*D(f.Fr)/2-r.N.x*20*px,y=t.y-t.uy*D(f.Fr)/2-r.N.y*20*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');continue}const al=Math.abs(t.ux)<.35?'center':t.ux>0?'left':'right',x=t.x+t.ux*12*px,y=t.y+t.uy*16*px+(al==='center'?0:t.uy*4*px);const rr=vlab(x,y,t.m,t.sub,t.val,t.col,al);if(t.m==='P'&&!t.sub)hotAdd(rr,t.val,v=>{e.m=Math.max(.1,v/G)});
+  for(const t of tip){if((t.m==='F'||t.m==='T')&&!t.sub){const x=t.x+r.N.x*40*px,y=t.y+r.N.y*40*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');if(t.m==='F')kgL(x-28*px,y+2*px,t.val);continue}if(t.sub==='R'){const x=t.x-t.ux*D(f.Fr)/2-r.N.x*20*px,y=t.y-t.uy*D(f.Fr)/2-r.N.y*20*px;vlab(x,y,t.m,t.sub,t.val,t.col,'center');continue}const al=Math.abs(t.ux)<.35?'center':t.ux>0?'left':'right',x=t.x+t.ux*12*px,y=t.y+t.uy*16*px+(al==='center'?0:t.uy*4*px);const rr=vlab(x,y,t.m,t.sub,t.val,t.col,al);if(t.m==='P'&&!t.sub)hotAdd(rr,t.val,v=>{e.m=Math.max(.1,v/G)});
     if(t.m==='F'&&!t.sub)kgL(al==='right'?x-60*px:al==='center'?x-30*px:x,y+4*px,t.val)}}
 function inRamp(e,w){const r=ramp(e),tri=[r.V,r.T,r.R],sg=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);const d1=sg(tri[0],tri[1],w),d2=sg(tri[1],tri[2],w),d3=sg(tri[2],tri[0],w);
   return!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))}
@@ -688,6 +725,13 @@ function drawSupports(){if(!showT||!an)return;const px=1/view.s,col='#5d6a79';ct
     let p;if(c.fl)p={x:c.x,y:Math.min((c.b+FLOOR)/2,FLOOR-h/2-2*px)};else if(fixed)p=c.F.W({x:c.x,y:Math.max(c.t/2,h/2+2*px)});
     else{const B=grpBox(grpOf(c.mem[0]));p=c.F.W({x:c.x,y:B.m>0?(c.b+B.top)/2:c.b+Math.max(c.rb*.6,30)*.25})}
     ctx.fillStyle=css('--paper');ctx.globalAlpha=.95;ctx.beginPath();ctx.roundRect(p.x-w/2,p.y-h/2,w,h,4*px);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col;ctx.lineWidth=1.2*px;ctx.stroke();ctx.fillStyle=col;ctx.fillText(t,p.x,p.y+px)}}
+// sin manos: flecha verde junto a cada cuerpo que se va a mover («baja» / «sube»)
+function drawGrav(){const px=1/view.s,col=css('--motor');for(const a of ans){const g=a.grav;if(!g||!g.moving)continue;
+    a.B.forEach((b,j)=>{const v=g.n[j];if(Math.abs(v)<.02)return;const s=Math.sign(v),L=70*px;let c,u,lx,ly,al='left';
+      if(b.inc){const e=b.mem[0],r=ramp(e),o=r.bw/2+70*px;u={x:-r.u.x*s,y:-r.u.y*s};c={x:r.C.x+u.x*o-r.N.x*45*px,y:r.C.y+u.y*o-r.N.y*45*px};lx=c.x-r.N.x*26*px;ly=c.y-r.N.y*26*px;al='center'}
+      else if(b.mem[0].t==='load'){const e=b.mem[0];u={x:0,y:s};c={x:e.x+boxW(e)/2+62*px,y:e.y+20+boxH(e)/2};lx=c.x+12*px;ly=c.y}
+      else{const Q=grpBox(b.mem),m=Q.F.W({x:Q.x0,y:Q.m>0?Q.top+Q.h/2:Q.yb});u={x:0,y:s};c={x:m.x-40*px,y:m.y};lx=c.x-12*px;ly=c.y;al='right'}
+      arrowW(c.x-u.x*L/2,c.y-u.y*L/2,u.x*L,u.y*L,col,5);ctx.fillStyle=col;ctx.font=`700 ${16*px}px Barlow`;ctx.textAlign=al;ctx.textBaseline='middle';ctx.fillText(s>0?'baja':'sube',lx,ly)})}}
 function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(kgT(F),x,y+16*px);ctx.restore()}
 function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.setTransform(dpr*s,0,0,dpr*s,dpr*view.x,dpr*view.y);
@@ -760,7 +804,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
   for(const e of els)if(e.t==='pulley'){const C=coaxOf(e);if(C.length<2||C[0]!==e)continue;const w=e.r*1.08,h=e.r*1.38,P=[[0,-h],[w,-h*.5],[w,h*.5],[0,h],[-w,h*.5],[-w,-h*.5]];
     ctx.save();ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(e.x+x,e.y+y):ctx.moveTo(e.x+x,e.y+y));ctx.closePath();ctx.fillStyle='rgba(150,160,172,.16)';ctx.fill();ctx.strokeStyle='rgba(93,106,121,.55)';ctx.lineWidth=Math.max(1.5*px,e.r*.03);ctx.stroke();
     ctx.fillStyle='rgba(93,106,121,.55)';for(const [x,y] of [[0,-h*.72],[0,h*.72],[w*.7,0],[-w*.7,0]]){ctx.beginPath();ctx.arc(e.x+x,e.y+y,Math.max(3*px,e.r*.06),0,TAU);ctx.fill()}ctx.restore()}
-  drawTensions();drawSupports();drawLabels();
+  drawTensions();drawSupports();drawLabels();drawGrav();
   drawInk();
   // trazo a mano
   if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();stroke.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
@@ -775,13 +819,15 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   if(a.ok){const j=a.B.reduce((b,x,i)=>x.m>a.B[b].m?i:b,0),r=Math.abs(a.rise[j]);if(a.B[j].lev||a.B[j].bar)$('fRun').textContent='—';else
     $('fRun').textContent=a.D.t==='lever'?'sube '+nf(r*174.5,0)+' mm por cada 10° de giro':a.D.t==='hand'?'sube '+nf(r*100,1)+' cm por cada metro de cuerda':'sube '+nf(r*TAU,0)+' mm por vuelta de manivela'}else $('fRun').textContent='—';
   // palanca sola seleccionada (o la única pieza): el resumen muestra la fuerza que hay que hacer
-  const sl=sel&&sel.t==='el'?E(sel.id):null,lv=sl&&sl.t==='lever'&&!levRole(sl).role?sl:!a.ok&&!a.msg&&!els.some(e=>e.t==='incline')?els.find(e=>e.t==='lever'&&!levRole(e).role):null;
+  const sl=sel&&sel.t==='el'?E(sel.id):null,lv=sl&&sl.t==='lever'&&!levRole(sl).role?sl:!a.ok&&!a.msg&&!a.grav&&!els.some(e=>e.t==='incline')?els.find(e=>e.t==='lever'&&!levRole(e).role):null;
   if(lv){const S=levSolve(lv,0),F=S.auto&&isFinite(S.auto.v)?Math.abs(S.auto.v):null,Rs=levRsum(lv);w.style.display='none';$('mechL').textContent='';
     $('outF').innerHTML=F!=null?nf(F,1)+' <small>N</small> <small class="kg">'+kgT(F)+'</small>':'—';$('fW').textContent=nf(Rs,1)+' N ('+nf(Rs/G,1)+' kg)';$('fVM').textContent=F>1e-9?nf(Rs/F,2):'—';$('fRun').textContent='—'}
   // plano inclinado seleccionado (o el único que hay): el resumen muestra sus fuerzas
-  const se=sel&&sel.t==='el'?E(sel.id):null,ri=se&&se.t==='incline'&&!(a.ok&&a.M&&a.M.ids.has(se.id))?se:!a.ok&&!a.msg?els.find(e=>e.t==='incline'):null;
+  const se=sel&&sel.t==='el'?E(sel.id):null,ri=se&&se.t==='incline'&&!((a.ok||a.grav)&&a.M&&a.M.ids.has(se.id))?se:!a.ok&&!a.msg&&!a.grav?els.find(e=>e.t==='incline'):null;
   if(ri){const f=rampF(ri);w.style.display='none';$('mechL').textContent='';$('outF').innerHTML=nf(f.F,1)+' <small>N</small> <small class="kg">'+kgT(f.F)+'</small>';
     $('fW').textContent=nf(f.P,1)+' N ('+nf(f.P/G,1)+' kg)';$('fVM').textContent=f.F>1e-9&&(ri.mode||'up')==='up'?nf(f.P/f.F,2):'—';$('fRun').textContent='sube '+nf(f.r.n*100,1)+' cm por cada metro de rampa'}
+  const gv=!!(a.grav&&!lv&&!ri);$('outL').textContent=gv?'Sistema sin manos: lo mueve la gravedad':'Fuerza necesaria para sostener la carga';$('outF').hidden=gv;$('facts').hidden=gv;$('gravBox').hidden=!gv;
+  if(gv){const gb=$('gravBox');gb.innerHTML=gravHTML(a,nm);gb.querySelector('#gSol').onclick=()=>startFall(an);gb.querySelector('#gHome').onclick=fallBack}
   // tabla
   const tb=$('tb');tb.innerHTML='';
   cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
@@ -790,6 +836,22 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   if(!cables.length)tb.innerHTML='<tr><td colspan="4" class="empty">Todavía no hay cuerdas: dibújalas con Dibujar.</td></tr>';
   // no rehacer el panel mientras se está usando uno de sus controles (si no, la barra se «suelta» a mitad de arrastre)
   if(!noSel&&!$('selBody').contains(document.activeElement))selPanel(nm)}
+// tarjeta del resultado cuando no hay manos: qué se mueve, aceleración, fuerzas a favor y en contra, tensión
+function gravHTML(a,nm){const g=a.grav,B=a.B,nInc=B.filter(b=>b.inc).length,
+    nmB=b=>b.inc?(nInc>1?'el bloque del '+nm.get(b.mem[0].id):'el bloque'):b.mem[0].t==='pulley'?b.mem.map(m=>nm.get(m.id)).join('·'):nm.get(b.mem[0].id),
+    nmS=b=>b.inc?(nInc>1?'Pₓ de '+nm.get(b.mem[0].id):'Pₓ del bloque'):'P de '+(b.mem[0].t==='pulley'?b.mem.map(m=>nm.get(m.id)).join('·'):nm.get(b.mem[0].id)),
+    list=x=>x.length>1?x.slice(0,-1).join(', ')+' y '+x[x.length-1]:x[0]||'',cap=t=>t.charAt(0).toUpperCase()+t.slice(1),N=v=>nf(v,1)+' N';
+  let t,sub;const mv=B.map((b,j)=>({b,v:g.n[j]})).filter(o=>Math.abs(o.v)>.02);
+  if(g.moving){t=cap(list(mv.map(o=>nmB(o.b)+' '+(o.v>0?'baja':'sube'))));const as=mv.map(o=>Math.abs(o.v)*g.a);
+    sub=as.every(x=>Math.abs(x-as[0])<.01*as[0]+1e-6)?'a = '+nf(as[0],2)+' m/s²':'a: '+mv.map((o,i)=>(o.b.inc?'bloque':nmB(o.b))+' '+nf(as[i],2)).join(' · ')+' m/s²'}
+  else{t='En equilibrio';sub=g.Q>1e-3?'El rozamiento lo sujeta: no se mueve':'Las fuerzas se compensan: no se mueve'}
+  let rows='';B.forEach((b,j)=>{const w=g.n[j]*g.Wg[j];if(Math.abs(w)<.05)return;const k=Math.abs(g.n[j]);rows+=`<tr><td>${w>0?'Tira':'Frena'}: ${nmS(b)}${k<.995?' (×'+nf(k,2)+')':''}</td><td class="n" style="${w>0?'color:var(--weight)':''}">${N(Math.abs(w))}</td></tr>`});
+  if(g.Ffr>1e-3)rows+=`<tr><td>${g.moving?'Frena: rozamiento F<sub>R</sub>':'Rozamiento que lo sujeta'}</td><td class="n">${N(g.moving?g.Ffr:g.Q)}</td></tr>`;
+  rows+=`<tr class="net"><td>Fuerza neta</td><td class="n">${N(g.moving?g.Q-g.Ffr:0)}</td></tr>`;
+  if(a.rows.length===1)rows+=`<tr><td>Tensión de la cuerda</td><td class="n">${N(Math.max(0,g.T[0]))}</td></tr>`;else rows+=`<tr><td>Tensiones</td><td class="n" style="font-weight:500;color:var(--mute)">en la tabla de cuerdas</td></tr>`;
+  const ref=mv.some(o=>Math.abs(o.v)<.995)?`<div class="gS" style="margin-top:6px;font-size:13px">Fuerzas referidas al movimiento de ${nmB(B[g.n.findIndex(v=>Math.abs(v)>.999)])}</div>`:'';
+  return`<div class="gT">${t}</div><div class="gS">${sub}</div><table class="gtab">${rows}</table>${ref}${g.slack?'<div class="gS" style="color:var(--weight)">Alguna cuerda quedaría floja</div>':''}
+    <div class="gB"><button class="btn go" id="gSol" ${!g.moving||fall?'disabled':''}>▶ Soltar</button><button class="btn" id="gHome" ${fallHome?'':'disabled'}>↺ Volver al inicio</button></div>`}
 function field(lbl,val,min,max,stp,set){const d=document.createElement('div');d.className='row';const id='f'+Math.random().toString(36).slice(2,7);
   d.innerHTML=`<label for="${id}">${lbl}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${stp}" value="${val}"><input type="number" min="${min}" max="${max*5}" step="${stp}" value="${val}" aria-label="${lbl}">`;
   const [r,n]=d.querySelectorAll('input');let pushed=false;
@@ -1138,7 +1200,8 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
   if(!an)analyzeAll();const S=hold&&an.M?startSim(an.M):null;
   if(hold){if(S){const D=S.D,rate=(D.t==='hand'||D.t==='lever'?300:1.5)*spd/100,dq=hold*S.dir*rate*dt,n=Math.ceil(Math.abs(dq)/(D.t==='hand'||D.t==='lever'?20:.05))||1;let ok=true;for(let i=0;i<n&&ok;i++)ok=step(S,dq/n);
       if(!ok){toast(hold>0?'No puede subir más':'No puede bajar más');hold=0}if(t-uiT>120){uiT=t;an=null;ui()}}else{toast(an.msg||'No se puede simular');hold=0}}
-  if(!(drag&&drag.t==='move')&&!stroke)settle(dt);
+  if(fall){fallStep(dt);if(fall&&t-uiT>120){uiT=t;an=null;ui()}}
+  else if(!(drag&&drag.t==='move')&&!stroke)settle(dt);
   if(dirty){dirty=false;if(!an)analyzeAll();draw()}requestAnimationFrame(frame)}
 
 // al abrir o refrescar la página: lienzo en blanco y modo básico
