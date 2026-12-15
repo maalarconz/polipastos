@@ -265,7 +265,7 @@ function jac(B,D,rows){const eps=.5,L0=rows.map(clen),J=rows.map(()=>[]),Jq=[];
   if(D){const e=D.t==='hand'||D.t==='lever'?eps:.002;moveD(D,e);const Lp=rows.map(clen);moveD(D,-2*e);rows.forEach((c,i)=>Jq[i]=(Lp[i]-clen(c))/(2*e));moveD(D,e)}
   return{J,Jq,L0}}
 // carga sobre un plano inclinado: fuerza que tiene que hacer la cuerda a lo largo de la rampa (según suba, se sujete o baje)
-function incW(e){const a=e.a*Math.PI/180,P=(e.m||0)*G,Px=P*Math.sin(a),Fr=(e.mu||0)*P*Math.cos(a),m=e.mode||'up';return m==='up'?Px+Fr:m==='down'?Px-Fr:Math.max(0,Px-Fr)}
+function incW(e){const a=e.a*Math.PI/180,P=(e.m||0)*G,Px=P*Math.sin(a),Fr=(e.mu||0)*P*Math.cos(a),m='up';return m==='up'?Px+Fr:m==='down'?Px-Fr:Math.max(0,Px-Fr)}
 function incOK(e){const r=ramp(e),lim=(r.bw/2+10)/e.S;return(e.pos??.5)>=lim-1e-9&&(e.pos??.5)<=1-lim+1e-9}
 /* ---------- efecto gravedad: mecanismo sin manos con un solo grado de libertad ----------
    n: cuánto se mueve cada cuerpo (mm, + = baja; en un plano, + = baja por la rampa) por cada mm del movimiento; Q: fuerza de la gravedad a favor del movimiento;
@@ -481,7 +481,7 @@ function ramp(e){const a=e.a*Math.PI/180,s=e.side||1,c=Math.cos(a),n=Math.sin(a)
     u={x:-s*c,y:-n},N={x:-s*n,y:c};if(N.y>0){N.x=-N.x;N.y=-N.y}
   const bw=Math.max(boxW(e),e.S*.17),bh=bw*.72,d=Math.max(bw/2+10,Math.min(e.S-bw/2-10,(e.pos??.5)*e.S)),C={x:V.x+u.x*d,y:V.y+u.y*d},G2={x:C.x+N.x*bh/2,y:C.y+N.y*bh/2};
   return{a,s,c,n,V,T,R,u,N,bw,bh,d,C,G:G2}}
-function rampF(e){const r=ramp(e),P=(e.m||0)*G,Px=P*r.n,Py=P*r.c,Nn=Py,mu=e.mu||0,Fmax=mu*Nn,mode=e.mode||'up';let F=0,Fd=1,Fr=0,Frd=-1,msg='';
+function rampF(e){const r=ramp(e),P=(e.m||0)*G,Px=P*r.n,Py=P*r.c,Nn=Py,mu=e.mu||0,Fmax=mu*Nn,mode='up';let F=0,Fd=1,Fr=0,Frd=-1,msg='';
   // Fd/Frd: +1 = hacia arriba de la rampa, -1 = hacia abajo
   if(mode==='up'){F=Px+Fmax;Fd=1;Fr=Fmax;Frd=-1;msg='Sube a velocidad constante: F = Px + Fr'}
   else if(mode==='down'){if(Px>Fmax){F=Px-Fmax;Fd=1;msg='Baja sola: hay que frenarla con F = Px − Fr'}else{F=Fmax-Px;Fd=-1;msg='No baja sola: hay que empujarla con F = Fr − Px'}Fr=Fmax;Frd=1}
@@ -842,7 +842,7 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   // plano inclinado seleccionado (o el único que hay): el resumen muestra sus fuerzas
   const se=sel&&sel.t==='el'?E(sel.id):null,ri=se&&se.t==='incline'&&!((a.ok||a.grav)&&a.M&&a.M.ids.has(se.id))?se:!a.ok&&!a.msg&&!a.grav?els.find(e=>e.t==='incline'):null;
   if(ri){const f=rampF(ri);w.style.display='none';$('mechL').textContent='';$('outF').innerHTML=nf(f.F,1)+' <small>N</small> <small class="kg">'+kgT(f.F)+'</small>';
-    $('fW').textContent=nf(f.P,1)+' N ('+nf(f.P/G,1)+' kg)';$('fVM').textContent=f.F>1e-9&&(ri.mode||'up')==='up'?nf(f.P/f.F,2):'—';$('fRun').textContent='sube '+nf(f.r.n*100,1)+' cm por cada metro de rampa'}
+    $('fW').textContent=nf(f.P,1)+' N ('+nf(f.P/G,1)+' kg)';$('fVM').textContent=f.F>1e-9&&true?nf(f.P/f.F,2):'—';$('fRun').textContent='sube '+nf(f.r.n*100,1)+' cm por cada metro de rampa'}
   const gv=!!(a.grav&&!lv&&!ri);$('outL').textContent=gv?'Sistema sin manos: lo mueve la gravedad':'Fuerza necesaria para sostener la carga';$('outF').hidden=gv;$('facts').hidden=gv;$('gravBox').hidden=!gv;
   if(gv){const gb=$('gravBox');gb.innerHTML=gravHTML(a,nm);gb.querySelector('#gSol').onclick=()=>startFall(an);gb.querySelector('#gHome').onclick=fallBack}
   // tabla
@@ -885,7 +885,7 @@ let liteRAF=0;function liteLater(){if(!liteRAF)liteRAF=requestAnimationFrame(()=
 function refreshLite(){dirty=true;an=null;sws.clear();analyzeAll();noSel=true;ui();noSel=false}
 function btn(t,cls,f){const b=document.createElement('button');b.className='btn '+(cls||'');b.textContent=t;b.onclick=f;return b}
 function rampInfo(e){const d=$('rampInfo');if(!d)return;const f=rampF(e);
-  const rows=[['Peso','P = m·g',f.P],['Componente paralela','Px = P·sen α',f.Px],['Componente perpendicular','Py = P·cos α',f.Py],['Normal','N = Py',f.N],['Rozamiento','Fr = '+((e.mode==='hold'&&f.F===0)?'Px (≤ μ·N)':'μ·N'),f.Fr],['Fuerza necesaria','F',f.F]];
+  const rows=[['Peso','P = m·g',f.P],['Componente paralela','Px = P·sen α',f.Px],['Componente perpendicular','Py = P·cos α',f.Py],['Normal','N = Py',f.N],['Rozamiento','Fr = '+'μ·N',f.Fr],['Fuerza necesaria','F',f.F]];
   d.innerHTML='<table style="width:100%;font-size:14px;margin-top:8px;border-collapse:collapse">'+rows.map(r=>`<tr><td style="padding:3px 0">${r[0]}<br><small style="color:var(--mute)">${r[1]}</small></td><td style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${nf(r[2],1)} N</td></tr>`).join('')+'</table>'+
     `<p class="empty" style="margin-top:8px">${f.msg}. La carga resbala sola si α > ${nf(f.crit,1)}° (tan α > μ). Arrastra la carga para moverla por la rampa y el punto azul de arriba para cambiar el ángulo. Con Dibujar puedes atarle una cuerda (empieza el trazo sobre la carga): la cuerda hará la fuerza F.</p>`}
 function selPanel(nm){const body=$('selBody');body.innerHTML='';
@@ -952,14 +952,17 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       e.pts.splice(k,0,{x:(a.x+b.x)/2+dy/l*l*.15,y:(a.y+b.y)/2-dx/l*l*.15});const P={x:e.x,y:e.y};levRebase(e,levProj(e,P).s);refresh();selPanel(names())})));
     if(e.pts.length>2)g.appendChild(btn('Quitar codos','',()=>{push();const a=e.pts[0],b=e.pts[e.pts.length-1];const P={x:e.x,y:e.y};e.pts=[a,b];levRebase(e,levProj(e,P).s);refresh();selPanel(names())}));
     g.appendChild(adv(btn('Enderezar','',()=>{push();e.ang=0;refresh()})))}
-  if(e.t==='incline'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Qué hace la carga" style="flex:1"><button>Subir</button><button>Sujetar</button><button>Bajar</button></div>';
-    const bs=s.querySelectorAll('button');['up','hold','down'].forEach((m,i)=>{bs[i].setAttribute('aria-pressed',(e.mode||'up')===m);bs[i].onclick=()=>{push();e.mode=m;bs.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));refresh();rampInfo(e)}});body.appendChild(s);
+  if(e.t==='incline'){
     const o=document.createElement('div');o.className='row';o.innerHTML='<label style="flex:none;margin-right:8px">Sube hacia</label><div class="seg" role="group" aria-label="Orientación" style="flex:1"><button>◤ Izquierda</button><button>Derecha ◥</button></div>';
     const ob=o.querySelectorAll('button');[1,-1].forEach((sd,i)=>{ob[i].setAttribute('aria-pressed',(e.side||1)===sd);ob[i].onclick=()=>{if((e.side||1)===sd)return;push();endSim();const s0=e.side||1;e.x=Math.round(e.x-s0*e.S*Math.cos(e.a*Math.PI/180));e.side=sd;ob.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));refresh()}});body.appendChild(o);
-    body.appendChild(field('Ángulo α (°)',e.a,1,90,1,v=>{e.a=Math.max(1,Math.min(90,v));rampInfo(e)}));
+    // α, longitud y altura van enlazadas: al cambiar α o la longitud se recalcula la altura; al cambiar la altura, el ángulo
+    const H=()=>Math.round(e.S*Math.sin(e.a*Math.PI/180)),put=(d,v)=>d.querySelectorAll('input').forEach(i=>i.value=v);let fA,fS,fH;
+    fA=field('Ángulo α (°)',e.a,1,90,.1,v=>{e.a=Math.round(Math.max(1,Math.min(90,v))*10)/10;put(fH,H());rampInfo(e)});
+    fS=field('Longitud de la rampa (mm)',e.S,300,3000,10,v=>{e.S=Math.max(100,v);put(fH,H());rampInfo(e)});
+    fH=field('Altura de la rampa (mm)',H(),10,3000,10,v=>{const h=Math.max(1,Math.min(e.S,v));e.a=Math.round(Math.max(1,Math.min(90,Math.asin(h/e.S)*180/Math.PI))*10)/10;put(fA,e.a);rampInfo(e)});
+    body.appendChild(fA);body.appendChild(fS);body.appendChild(fH);
     body.appendChild(field('Coeficiente de rozamiento μ',e.mu,0,1,.01,v=>{e.mu=Math.max(0,v);rampInfo(e)}));
     body.appendChild(massF('Carga',e.m,1,500,v=>{e.m=v;rampInfo(e)}));
-    body.appendChild(field('Longitud de la rampa (mm)',e.S,300,3000,10,v=>e.S=v));
     const info=document.createElement('div');info.id='rampInfo';body.appendChild(info);rampInfo(e);
     }
   if(e.t==='hand'){const p=document.createElement('p');p.className='empty';p.textContent='Arrástrala para tirar de la cuerda. Para cambiar la dirección en la que tira, borra la cuerda y dibújala de nuevo.';body.appendChild(p)}
