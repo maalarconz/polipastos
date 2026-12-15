@@ -869,6 +869,12 @@ function gravHTML(a,nm){const g=a.grav,B=a.B,nInc=B.filter(b=>b.inc).length,
   const ref=mv.some(o=>Math.abs(o.v)<.995)?`<div class="gS" style="margin-top:6px;font-size:13px">Fuerzas referidas al movimiento de ${nmB(B[g.n.findIndex(v=>Math.abs(v)>.999)])}</div>`:'';
   return`<div class="gT">${t}</div><div class="gS">${sub}</div><table class="gtab">${rows}</table>${ref}${g.slack?'<div class="gS" style="color:var(--weight)">Alguna cuerda quedaría floja</div>':''}
     <div class="gB"><button class="btn go" id="gSol" ${!g.moving||fall?'disabled':''}>▶ Soltar</button><button class="btn" id="gHome" ${fallHome?'':'disabled'}>↺ Volver al inicio</button></div>`}
+// carga en kg o en N (se guarda siempre en kg; la unidad elegida se recuerda en este navegador)
+let massU='kg';try{massU=localStorage.getItem('polipastos-carga')==='N'?'N':'kg'}catch(e){}
+function massF(lbl,kg,min,max,set){const f=document.createDocumentFragment(),s=document.createElement('div');s.className='row';
+  s.innerHTML='<label>Unidad de la carga</label><div class="seg" role="group" aria-label="Unidad de la carga"><button>kg</button><button>N</button></div>';
+  s.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.textContent===massU);b.onclick=()=>{massU=b.textContent;try{localStorage.setItem('polipastos-carga',massU)}catch(_){}selPanel(names())}});
+  const N=massU==='N';f.appendChild(s);f.appendChild(field(lbl+(N?' (N)':' (kg)'),N?Math.round(kg*G*10)/10:kg,N?Math.round(min*G):min,N?Math.round(max*G):max,N?.1:.5,v=>set(N?v/G:v)));return f}
 function field(lbl,val,min,max,stp,set){const d=document.createElement('div');d.className='row';const id='f'+Math.random().toString(36).slice(2,7);
   d.innerHTML=`<label for="${id}">${lbl}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${stp}" value="${val}"><input type="number" min="${min}" max="${max*5}" step="${stp}" value="${val}" aria-label="${lbl}">`;
   const [r,n]=d.querySelectorAll('input');let pushed=false;
@@ -899,7 +905,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
     const setF=v=>{push();endSim();for(const x of els)if(x.t==='pulley'&&x.grp===e.grp)x.fixed=v;refresh()};bf.onclick=()=>setF(true);bm.onclick=()=>setF(false);body.appendChild(s);
     body.appendChild(field('Diámetro (mm)',e.r*2,40,800,2,v=>e.r=v/2));
-    if(!e.fixed){body.appendChild(field('Masa de esta polea (kg; 0 = polea ideal)',e.pm||0,0,100,.5,v=>e.pm=Math.max(0,v)));body.appendChild(field('Carga que cuelga del bloque (kg)',e.m||0,0,500,.5,v=>e.m=v))}
+    if(!e.fixed){body.appendChild(field('Masa de esta polea (kg; 0 = polea ideal)',e.pm||0,0,100,.5,v=>e.pm=Math.max(0,v)));body.appendChild(massF('Carga que cuelga del bloque',e.m||0,0,500,v=>e.m=v))}
     const addIn=(dx,dy,r)=>()=>{push();endSim();const n=add({t:'pulley',x:e.x+dx,y:e.y+dy,r,fixed:e.fixed,grp:e.grp,m:0});sel={t:'el',id:n.id};refresh()};
     const r2=Math.max(20,Math.round(e.r*.7/5)*5),col=stackOf(e);
     g.appendChild(btn('+ Al lado (mismo bloque)','',addIn(e.r*2+30,0,e.r)));
@@ -911,7 +917,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     if(els.some(x=>x!==e&&x.t==='pulley'&&x.grp===e.grp))g.appendChild(btn('Separar del bloque','',()=>{push();endSim();e.grp=e.id;refresh()}))}
   if(e.t==='pulley'&&an&&an.Tall.size){const sp=supports().find(q=>q.c.mem.includes(e));if(sp){const p=document.createElement('p');p.className='empty';p.style.marginTop='8px';p.textContent='Fuerza en '+(e.fixed?'el soporte':'la varilla')+(sp.c.mem.length>1?' (de toda la columna)':'')+': '+nf(sp.F,1)+' N';body.appendChild(p)}}
   if(e.t==='pulley'&&grpOf(e).length>1){const p=document.createElement('p');p.className='empty';p.style.marginTop='8px';p.textContent='Arrastra para mover todo el bloque; con Mayús pulsada mueves solo esta polea.';body.appendChild(p)}
-  if(e.t==='load')body.appendChild(field('Masa (kg)',e.m||0,1,500,.5,v=>e.m=v));
+  if(e.t==='load')body.appendChild(massF('Carga',e.m||0,1,500,v=>e.m=v));
   if(e.t==='winch'){body.appendChild(field(e.r2>0?'Radio del tambor grande r₁ (mm)':'Radio del tambor r (mm)',e.r1,20,400,1,v=>e.r1=v));
     if(e.r2>0)body.appendChild(field('Radio del tambor pequeño r₂ (mm)',e.r2,10,395,1,v=>e.r2=Math.min(v,e.r1-5)));
     body.appendChild(field('Radio de la manivela R (mm)',e.R,50,1000,2,v=>e.R=v))}
@@ -952,7 +958,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     const ob=o.querySelectorAll('button');[1,-1].forEach((sd,i)=>{ob[i].setAttribute('aria-pressed',(e.side||1)===sd);ob[i].onclick=()=>{if((e.side||1)===sd)return;push();endSim();const s0=e.side||1;e.x=Math.round(e.x-s0*e.S*Math.cos(e.a*Math.PI/180));e.side=sd;ob.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));refresh()}});body.appendChild(o);
     body.appendChild(field('Ángulo α (°)',e.a,1,90,1,v=>{e.a=Math.max(1,Math.min(90,v));rampInfo(e)}));
     body.appendChild(field('Coeficiente de rozamiento μ',e.mu,0,1,.01,v=>{e.mu=Math.max(0,v);rampInfo(e)}));
-    body.appendChild(field('Masa de la carga (kg)',e.m,1,500,.5,v=>{e.m=v;rampInfo(e)}));
+    body.appendChild(massF('Carga',e.m,1,500,v=>{e.m=v;rampInfo(e)}));
     body.appendChild(field('Longitud de la rampa (mm)',e.S,300,3000,10,v=>e.S=v));
     const info=document.createElement('div');info.id='rampInfo';body.appendChild(info);rampInfo(e);
     }
@@ -1203,7 +1209,12 @@ async function isKey(t){try{t=(t||'').trim().replace(/^\*/,'').trim().toLowerCas
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));const hx=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');return hx===KEY_H||hx===PROV_H}catch(e){return false}}
 function unlockSave(){$('fileRow').hidden=false;$('saveBtn').hidden=false;toast('Abrir y guardar ficheros activados: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
 function saveFile(){if($('saveBtn').hidden)return;const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`polipastos-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'polipastos',version:1,saved:d.toISOString(),...JSON.parse(save())},null,1)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+  const blob=new Blob([JSON.stringify({app:'polipastos',version:1,saved:d.toISOString(),...JSON.parse(save())},null,1)],{type:'application/json'});
+  // Chrome y Edge: ventana de «Guardar como» para elegir carpeta y nombre
+  if(window.showSaveFilePicker){showSaveFilePicker({suggestedName:name,types:[{description:'Polipastos (JSON)',accept:{'application/json':['.json']}}]}).then(async h=>{const w=await h.createWritable();await w.write(blob);await w.close();toast('Guardado: '+h.name)}).catch(err=>{if(err&&err.name!=='AbortError')toast('No se ha podido guardar')});return}
+  // otros navegadores: pide el nombre y lo descarga (la carpeta depende de la configuración del navegador)
+  let n=prompt('Nombre del fichero',name);if(n==null)return;n=n.trim()||name;if(!/\.json$/i.test(n))n+='.json';
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $('saveBtn').onclick=saveFile;
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!$('saveBtn').hidden){e.preventDefault();saveFile()}});
 $('openBtn').onclick=()=>{if(!$('fileRow').hidden)$('openFile').click()};
