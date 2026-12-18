@@ -816,7 +816,10 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
     else if(e.t==='bar'){const u=handDir(e);x+=u&&u.x>.5?-14*px:16*px;y+=u&&u.y<-.5?-60*px:48*px;if(u&&u.x>.5)ctx.textAlign='right';const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,1)+' N';kgL(x,y,a.F)}}
     else if(e.t==='hand'){x+=18*px;const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,1)+' N';kgL(x,y,a.F)}}
     ctx.fillStyle=e.t==='hand'||(e.t==='bar'&&!barBody(e))?red:mute;ctx.fillText(t,x,y)}
-  for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const hx=e.x+Math.cos(e.th||0)*e.R,hy=e.y+Math.sin(e.th||0)*e.R;ctx.fillStyle=red;ctx.textAlign='left';ctx.fillText('F = '+nf(an.F,1)+' N',hx+20*px,hy);kgL(hx+20*px,hy,an.F)}
+  for(const e of els)if(e.t==='winch'&&ans.some(a=>a.F!=null&&a.D&&a.D.e===e)){const an=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);const th=e.th||0,hx=e.x+Math.cos(th)*e.R,hy=e.y+Math.sin(th)*e.R;
+    // vector F en el extremo de la manivela: tangente al giro, en el sentido que sube la carga, y proporcional a F (el peso P se dibuja con 70 px)
+    const sd=an.dir||1,ux=-Math.sin(th)*sd,uy=Math.cos(th)*sd,L=Math.max(30,Math.min(150,25+.35*an.F))*px;arrowW(hx,hy,ux*L,uy*L,red,5);
+    const rx=Math.cos(th),ry=Math.sin(th),lx=hx+ux*L*.6+rx*22*px,ly=hy+uy*L*.6+ry*22*px,rt=rx<-.2;ctx.fillStyle=red;ctx.font=`600 ${15*px}px Barlow`;ctx.textAlign=rt?'right':'left';ctx.textBaseline='middle';ctx.fillText('F = '+nf(an.F,1)+' N',lx,ly);kgL(rt?lx-62*px:lx,ly,an.F)}
   for(const v of vecs)vecP(...v);vecs.length=0;
   // placa lateral translúcida de cada bloque de poleas en paralelo
   for(const e of els)if(e.t==='pulley'){const C=coaxOf(e);if(C.length<2||C[0]!==e)continue;const w=e.r*1.08,h=e.r*1.38,P=[[0,-h],[w,-h*.5],[w,h*.5],[0,h],[-w,h*.5],[-w,-h*.5]];
