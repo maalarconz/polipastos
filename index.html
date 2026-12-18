@@ -212,7 +212,8 @@ function path(c){const g=[];
   if(g.length<2)return null;
   for(let i=0;i<g.length;i++){const q=g[i];if(q.k!=='hook'||q.e.t!=='pulley')continue;const o=g[i?i-1:1];{const k=stackOf(q.e),h=k.F.W({x:k.x,y:o.y<q.e.y?k.y0-k.rt-18:q.e.fixed?k.y1+k.rb+18:k.b+14});q.x=h.x;q.y=h.y}}
   for(const i of[0,g.length-1]){const q=g[i];if(q.k!=='drum')continue;const o=g[i?i-1:1];
-    for(const s of[1,-1]){const T=i?tang(o,o.s,q,s):tang(q,s,o,o.s),p=i?T.p2:T.p1;q.s=s;if(Math.sign(p.x-q.x||1)===q.side)break}}
+    // de las dos tangentes, la que sale por el lado de la cuerda; si las dos valen (carga casi pegada al tambor), la más hacia ese lado
+    let best=null;for(const s of[1,-1]){const T=i?tang(o,o.s,q,s):tang(q,s,o,o.s),p=i?T.p2:T.p1,dx=(p.x-q.x)*q.side;if(!best||(dx>=0)>(best.dx>=0)||((dx>=0)===(best.dx>=0)&&dx>best.dx))best={s,dx}}q.s=best.s}
   const segs=[];for(let i=0;i+1<g.length;i++)segs.push(tang(g[i],g[i].s,g[i+1],g[i+1].s));
   const arcs=[],pre=[];let len=0;
   const drumTerm=(i)=>{const q=g[i];if(q.k!=='drum')return 0;const T=i?segs[i-1]:segs[0],p=i?T.p2:T.p1,d=i?-1:1,a=Math.atan2(p.y-q.y,p.x-q.x);
@@ -343,7 +344,7 @@ function minHookSeg(){let m=1e9;for(const c of cables){const p=path(c);if(!p)con
   if((a.k==='hook'&&a.e.t!=='hand')||(b.k==='hook'&&b.e.t!=='hand'))m=Math.min(m,Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y))})}return m}
 const HOOK_MIN=25;
 // cuánto se mete la caja de una carga dentro de alguna polea (0 si no se tocan)
-function boxPen(){let m=0;for(const L of els)if(L.t==='load'){const w=boxW(L)/2,y0=L.y+12,y1=L.y+20+boxH(L);for(const P of els)if(P.t==='pulley'){const cx=Math.max(L.x-w,Math.min(L.x+w,P.x)),cy=Math.max(y0,Math.min(y1,P.y));m=Math.max(m,P.r+6-Math.hypot(P.x-cx,P.y-cy))}}return m}// mm de cuerda que quedan, como mínimo, entre la polea y el gancho
+function boxPen(){let m=0;for(const L of els)if(L.t==='load'){const w=boxW(L)/2,y0=L.y+12,y1=L.y+20+boxH(L);for(const P of els)if(P.t==='pulley'||P.t==='winch'){const R=P.t==='pulley'?P.r:Math.max(P.r1,P.r2||0),cx=Math.max(L.x-w,Math.min(L.x+w,P.x)),cy=Math.max(y0,Math.min(y1,P.y));m=Math.max(m,R+6-Math.hypot(P.x-cx,P.y-cy))}}return m}// mm de cuerda que quedan, como mínimo, entre la polea y el gancho
 function bounds(sim){for(const b of sim.B)if((b.inc||b.bar||b.lev)&&!bodyOK(b))return false;if(sim.D.t==='lever'&&!levOK(sim.D.e))return false;for(const b of sim.B)if(!b.inc&&!b.bar&&!b.lev)for(const m of b.mem){
     if(m.t==='pulley'&&(m.y-m.r<40||grpBottom(m)>FLOOR))return false;if(m.t==='load'&&(m.y<40||m.y+20+boxH(m)>FLOOR))return false}
   const h=sim.D.e;if(sim.D.t==='hand'&&(h.y<20||h.y>FLOOR))return false;return true}
