@@ -61,6 +61,8 @@ select{width:100%}
 .gT{font:700 30px/1.1 "Barlow Condensed",Barlow,sans-serif;color:var(--motor);margin:6px 0 2px}.gS{font-size:15px;color:var(--mute);margin-bottom:6px}
 .gtab{width:100%;border-collapse:collapse;font-size:15px}.gtab td{padding:5px 0;border-bottom:1px solid var(--line);color:var(--mute)}.gtab td.n{text-align:right;font-weight:600;color:var(--ink);white-space:nowrap}.gtab tr.net td{color:var(--ink);font-weight:700}
 .gB{display:flex;gap:10px;margin-top:12px}.gB .btn{flex:1}.btn.go{background:var(--motor);color:#fff;border-color:transparent}.btn:disabled{opacity:.45;cursor:default}
+.tools button.mini{min-width:36px;padding:0 8px;font-size:12px;color:var(--mute)}.tools button.mini[aria-pressed="true"]{color:var(--paper)}
+body.novals #outF,body.novals .facts dd,body.novals #gravBox .gtab,body.novals #gravBox .gS,body.novals #levInfo,body.novals #rampInfo,body.novals #tb td.n{visibility:hidden}
 .btn.f{color:var(--motor)}.btn.o{color:var(--out)}
 .empty{color:var(--mute);font-size:14px;margin:0}
 .tbl h2{font-size:22px;margin:0 0 8px}
@@ -85,6 +87,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
       <button id="inkBtn" aria-pressed="false" title="Apuntes: escribir o dibujar a mano alzada sobre el lienzo (tecla E). Ctrl+Z deshace, Ctrl+Y rehace">✍ Apuntes</button>
       <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Etiquetas</button>
       <button id="tenBtn" aria-pressed="false" title="Mostrar la tensión de cada cuerda y la fuerza en el soporte de cada polea">Tensiones</button>
+      <button id="noValBtn" class="mini" aria-pressed="false" title="Ocultar todos los valores (solo quedan los dibujos). Vuelve a pulsarlo para mostrarlos" aria-label="Ocultar valores"><s>123</s></button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
@@ -457,7 +460,7 @@ const boxH=e=>Math.round(60+Math.sqrt(e.m||0)*10),boxW=e=>Math.round(90+Math.sqr
 function vecP(x,y,N,len,cg){const px=1/view.s,L=(len||0)+70*px,k=14*px,c=css('--weight');ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=4*px;ctx.lineCap='butt';
   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+L-k);ctx.stroke();ctx.beginPath();ctx.moveTo(x,y+L);ctx.lineTo(x-k*.6,y+L-k);ctx.lineTo(x+k*.6,y+L-k);ctx.closePath();ctx.fill();
   ctx.font=`600 ${14*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';
-  const t='P = '+nf(N,1)+' N',w=ctx.measureText(t).width;ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(x+8*px,y+L-22*px,w+8*px,20*px);ctx.globalAlpha=1;ctx.fillStyle=c;ctx.fillText(t,x+12*px,y+L-12*px);ctx.lineCap='round'}
+  const t=noVals?'P':'P = '+nf(N,1)+' N',w=ctx.measureText(t).width;ctx.fillStyle=css('--paper');ctx.globalAlpha=.85;ctx.fillRect(x+8*px,y+L-22*px,w+8*px,20*px);ctx.globalAlpha=1;ctx.fillStyle=c;ctx.fillText(t,x+12*px,y+L-12*px);ctx.lineCap='round'}
 // marco local de un bloque: los bloques móviles pueden inclinarse un ángulo «ang» alrededor del centro de sus poleas
 function gframe(g){const a=g[0].fixed?0:g[0].ang||0,cx=g.reduce((s,e)=>s+e.x,0)/g.length,cy=g.reduce((s,e)=>s+e.y,0)/g.length,c=Math.cos(a),n=Math.sin(a);
   return{a,cx,cy,L:p=>{const u=p.x-cx,v=p.y-cy;return{x:cx+u*c+v*n,y:cy-u*n+v*c}},W:p=>{const u=p.x-cx,v=p.y-cy;return{x:cx+u*c-v*n,y:cy+u*n+v*c}},
@@ -496,7 +499,7 @@ function arrowW(x,y,dx,dy,col,w,dash){const px=1/view.s,L=Math.hypot(dx,dy);if(L
 let lenU='m';try{lenU=localStorage.getItem('polipastos-long')||'m'}catch(e){}if(!['m','cm','mm'].includes(lenU))lenU='m';
 const LU={m:1000,cm:10,mm:1},LD={m:2,cm:1,mm:0},toU=mm=>mm/LU[lenU],fmtL=mm=>nf(mm/LU[lenU],LD[lenU])+' '+lenU;
 function vlab(x,y,m,sub,val,col,al,unit){const px=1/view.s;ctx.textBaseline='middle';ctx.font=`600 ${15*px}px Barlow`;const t1=m,w1=ctx.measureText(t1).width;ctx.font=`600 ${11*px}px Barlow`;const w2=sub?ctx.measureText(sub).width+1*px:0;
-  ctx.font=`600 ${14*px}px Barlow`;const t3=unit==='kg'?' = '+nf(val/G,1)+' kg':' = '+nf(val,1)+' N',w3=ctx.measureText(t3).width,W=w1+w2+w3,x0=al==='right'?x-W:al==='center'?x-W/2:x;
+  ctx.font=`600 ${14*px}px Barlow`;const t3=noVals?'':unit==='kg'?' = '+nf(val/G,1)+' kg':' = '+nf(val,1)+' N',w3=ctx.measureText(t3).width,W=w1+w2+w3,x0=al==='right'?x-W:al==='center'?x-W/2:x;
   ctx.fillStyle=css('--paper');ctx.globalAlpha=.88;ctx.fillRect(x0-4*px,y-11*px,W+8*px,22*px);ctx.globalAlpha=1;ctx.fillStyle=col;ctx.textAlign='left';
   ctx.font=`600 ${15*px}px Barlow`;ctx.fillText(t1,x0,y);if(sub){ctx.font=`600 ${11*px}px Barlow`;ctx.fillText(sub,x0+w1+px,y+5*px)}ctx.font=`600 ${14*px}px Barlow`;ctx.fillText(t3,x0+w1+w2,y);return{x:x0-4*px,y:y-11*px,w:W+8*px,h:22*px}}
 function drawRamp(e,sel_){const px=1/view.s,f=rampF(e),r=f.r,ga=ans.find(a=>a.grav&&a.B.some(b=>b.inc&&b.mem[0]===e)),gj=ga?ga.B.findIndex(b=>b.inc&&b.mem[0]===e):-1;
@@ -578,7 +581,7 @@ function levClass(e){const F=e.f.filter(f=>f.kind==='F'),R=e.f.filter(f=>f.kind=
   return btw(f,a,r)?1:btw(a,r,f)?2:btw(a,f,r)?3:null}
 // valores del dibujo que se pueden editar con un clic
 const hot=[];let vEdit=null;
-function hotAdd(r,val,set,dec=0){if(r)hot.push({...r,val,set,dec})}
+function hotAdd(r,val,set,dec=0){if(r&&!noVals)hot.push({...r,val,set,dec})}
 function openVal(hz){vEdit=hz;const ed=$('valEd'),q=toS({x:hz.x+hz.w/2,y:hz.y+hz.h/2});ed.style.left=q.x+'px';ed.style.top=q.y+'px';ed.value=+hz.val.toFixed(hz.dec);ed.style.display='block';setTimeout(()=>{ed.focus();ed.select()},0)}
 function closeVal(ok){if(!vEdit)return;const hz=vEdit,ed=$('valEd'),v=parseFloat(ed.value.replace(',','.'));vEdit=null;ed.style.display='none';if(ok&&isFinite(v)){push();endSim();hz.set(v);refresh()}}
 // distancia (recta) del fulcro al punto de aplicación: mueve la fuerza por la palanca, del mismo lado
@@ -719,7 +722,7 @@ function finishEdit(l,isNew,old,ok,v){if(ok&&v&&v.startsWith('*'))ok=false;
   refresh()}
 function setLabelMode(v){labelMode=v;if(v&&inkMode)setInk(false);if(v)toast('Toca el lienzo donde quieras la etiqueta y escribe; Intro para terminar');$('labBtn').setAttribute('aria-pressed',v);stage.classList.toggle('labeling',v);if(v&&drawMode)$('drawBtn').click();ui()}
 // tensiones sobre cada tramo de cuerda
-function drawTensions(){if(!showT||!an)return;const px=1/view.s,col=css('--out'),placed=[];ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
+function drawTensions(){if(!showT||!an||noVals)return;const px=1/view.s,col=css('--out'),placed=[];ctx.font=`600 ${13*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';
   for(const c of cables){const T=an.Tall.get(c.id),p=path(c);if(T==null||!p)continue;const t='T = '+nf(T,1)+' N';
     p.segs.forEach((S,k)=>{const L=Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y);if(L*view.s<70)return;const w=ctx.measureText(t).width+10*px,h=20*px;
       // busca un punto del tramo donde la etiqueta no tape a otra
@@ -751,6 +754,9 @@ function drawGrav(){const px=1/view.s,col=css('--motor');for(const a of ans){con
       else{const Q=grpBox(b.mem),m=Q.F.W({x:Q.x0,y:Q.m>0?Q.top+Q.h/2:Q.yb});u={x:0,y:s};c={x:m.x-40*px,y:m.y};lx=c.x-12*px;ly=c.y;al='right'}
       arrowW(c.x-u.x*L/2,c.y-u.y*L/2,u.x*L,u.y*L,col,5);ctx.fillStyle=col;ctx.font=`700 ${16*px}px Barlow`;ctx.textAlign=al;ctx.textBaseline='middle';ctx.fillText(s>0?'baja':'sube',lx,ly)})}}
 function kgL(x,y,F){const px=1/view.s;ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=css('--motor');ctx.font=`500 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(kgT(F),x,y+16*px);ctx.restore()}
+// «ocultar valores»: no se escribe en el lienzo ningún texto con números, salvo los nombres de las piezas (C1, P2, Plano 1…) y los subíndices
+let noVals=false;const keepTxt=t=>!/\d/.test(t)||/^(C|P|T|R|F|Plano |Palanca |Tirador |Mano )?\d{1,2}$/.test(t);
+{const f0=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(t,...a){if(noVals&&!noVals.lab&&!keepTxt(String(t)))return;return f0.call(this,t,...a)}}
 function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css('--grid'),rope=css('--rope'),out=css('--out'),red=css('--motor'),nm=names(),s=view.s,px=1/s;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.setTransform(dpr*s,0,0,dpr*s,dpr*view.x,dpr*view.y);
   const a=toW({x:0,y:0}),b=toW({x:W,y:H});
@@ -825,7 +831,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
   for(const e of els)if(e.t==='pulley'){const C=coaxOf(e);if(C.length<2||C[0]!==e)continue;const w=e.r*1.08,h=e.r*1.38,P=[[0,-h],[w,-h*.5],[w,h*.5],[0,h],[-w,h*.5],[-w,-h*.5]];
     ctx.save();ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(e.x+x,e.y+y):ctx.moveTo(e.x+x,e.y+y));ctx.closePath();ctx.fillStyle='rgba(150,160,172,.16)';ctx.fill();ctx.strokeStyle='rgba(93,106,121,.55)';ctx.lineWidth=Math.max(1.5*px,e.r*.03);ctx.stroke();
     ctx.fillStyle='rgba(93,106,121,.55)';for(const [x,y] of [[0,-h*.72],[0,h*.72],[w*.7,0],[-w*.7,0]]){ctx.beginPath();ctx.arc(e.x+x,e.y+y,Math.max(3*px,e.r*.06),0,TAU);ctx.fill()}ctx.restore()}
-  drawTensions();drawSupports();drawLabels();drawGrav();
+  drawTensions();if(!noVals)drawSupports();if(noVals)noVals={lab:1};drawLabels();if(noVals)noVals=true;drawGrav();
   drawInk();
   // trazo a mano
   if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();stroke.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
@@ -1171,6 +1177,7 @@ function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=
 
 /* ---------- controles ---------- */
 $('labBtn').onclick=()=>setLabelMode(!labelMode);
+$('noValBtn').onclick=()=>{noVals=!noVals;$('noValBtn').setAttribute('aria-pressed',!!noVals);document.body.classList.toggle('novals',!!noVals);dirty=true};
 $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!showT;$('tenBtn').setAttribute('aria-pressed',showT);try{localStorage.setItem('polipastos-tensiones',showT?'1':'0')}catch(e){}dirty=true};
 $('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('input',e=>maskIn(e.target));$('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
