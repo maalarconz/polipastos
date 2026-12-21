@@ -73,6 +73,7 @@ th{color:var(--mute);font-weight:500}
 td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 .scroll{overflow-x:auto}
+.foldH{all:unset;display:block;width:100%;cursor:pointer;box-sizing:border-box}.foldH:focus-visible{outline:2px solid var(--out);outline-offset:2px}.foldH .fold{display:inline-block;transition:transform .15s}.foldH[aria-expanded=true] .fold{transform:rotate(90deg)}
 </style>
 </head>
 <body>
@@ -112,7 +113,8 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
   <aside>
     <div class="row" style="margin-bottom:12px"><div class="seg" role="group" aria-label="Nivel"><button id="mBas" aria-pressed="false" title="Oculta las piezas y opciones avanzadas">Básico</button><button id="mAdv" aria-pressed="true" title="Muestra todas las piezas y opciones">Avanzado</button></div></div>
     <div class="card">
-      <span class="lbl"><span id="outL">Fuerza necesaria para sostener la carga</span><span id="mechL"></span></span>
+      <button class="lbl foldH" id="outT" aria-expanded="false" title="Mostrar u ocultar"><span class="fold">▸</span> <span id="outL">Fuerza necesaria para sostener la carga</span><span id="mechL"></span></button>
+      <div id="outBody" hidden>
       <div class="big" id="outF">—</div>
       <div id="gravBox" hidden></div>
       <dl class="facts" id="facts">
@@ -120,6 +122,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <dt>Ventaja mecánica (P / F)</dt><dd id="fVM">—</dd>
         <dt>Recorrido de la carga</dt><dd id="fRun">—</dd>
       </dl>
+      </div>
     </div>
 
     <div class="card" id="selCard">
@@ -1413,6 +1416,7 @@ $('labEd').addEventListener('input',e=>maskIn(e.target));$('labEd').addEventList
 function setJMode(k,id){setLinkMode(false);setPinMode(false);weldMode=null;jMode={k,id}}
 function setLinkMode(v){linkMode=v;if(v){pinMode=false;weldMode=null;jMode=null;if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Dibuja una barra (trazo abierto) o una placa (trazo cerrado); con Mayúsculas, tramos rectos. Esc para salir')}$('aLink').setAttribute('aria-pressed',linkMode);stage.classList.toggle('drawing',linkMode)}
 function setPinMode(v){pinMode=v;if(v){weldMode=null;jMode=null;if(linkMode)setLinkMode(false);if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para articularlas; Esc para salir')}}
+$('outT').onclick=()=>{const b=$('outBody'),o=b.hidden;b.hidden=!o;$('outT').setAttribute('aria-expanded',o)};
 $('aLink').onclick=()=>setLinkMode(!linkMode);
 addEventListener('keydown',e=>{if(e.key==='Shift'&&stroke){shiftK=true;dirty=true}if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false);if(weldMode!=null){weldMode=null;toast('Soldadura cancelada')}if(jMode){jMode=null;stroke=null;dirty=true}}});
 addEventListener('keyup',e=>{if(e.key==='Shift'&&stroke){shiftK=false;dirty=true}});
