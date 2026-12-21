@@ -63,6 +63,7 @@ select{width:100%}
 .gB{display:flex;gap:10px;margin-top:12px}.gB .btn{flex:1}.btn.go{background:var(--motor);color:#fff;border-color:transparent}.btn:disabled{opacity:.45;cursor:default}
 .tools button.mini{min-width:36px;padding:0 8px;font-size:12px;color:var(--mute)}.tools button.mini[aria-pressed="true"]{color:var(--paper)}
 body.novals #outF,body.novals .facts dd,body.novals #gravBox .gtab,body.novals #gravBox .gS,body.novals #levInfo,body.novals #rampInfo,body.novals #tb td.n{visibility:hidden}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .btn.f{color:var(--motor)}.btn.o{color:var(--out)}
 .empty{color:var(--mute);font-size:14px;margin:0}
 .tbl h2{font-size:22px;margin:0 0 8px}
@@ -138,6 +139,8 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn adv" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
+        <button class="btn adv" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
+        <button class="btn adv" id="aPin" aria-pressed="false" title="Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para unirlas">+ Fulcro / unión</button>
       </div>
     </div>
 
@@ -162,6 +165,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <option value="pal3">Palanca de tercer género</option>
         <option value="palCodo">Palanca acodada</option>
         <option value="palCuerda">Palanca que levanta una carga con una cuerda</option>
+        <option value="barrera">Barrera articulada (mecanismo de piezas rígidas)</option>
         <option value="dos">Dos mecanismos: polea móvil y torno</option>
       </select></div>
       <div class="row" id="fileRow" hidden><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
@@ -196,8 +200,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{cssC.c
 const mod=a=>((a%TAU)+TAU)%TAU;
 
 /* ---------- nombres ---------- */
-function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0,bar:0,incline:0,lever:0};
-  for(const e of els){if(e.t==='anchor'){m.set(e.id,'Techo');continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador ',incline:'Plano ',lever:'Palanca '}[e.t]+c[e.t])}
+function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0,bar:0,incline:0,lever:0,link:0,fulcro:0,union:0};
+  for(const e of els){if(e.t==='anchor'){m.set(e.id,'Techo');continue}if(e.t==='pin'){const k=e.b==null?'fulcro':'union';c[k]++;m.set(e.id,(e.b==null?'Fulcro ':'Unión ')+c[k]);continue}if(e.t==='link'){c.link++;m.set(e.id,'Pieza '+c.link);continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador ',incline:'Plano ',lever:'Palanca '}[e.t]+c[e.t])}
   if(c.hand===1)for(const e of els)if(e.t==='hand')m.set(e.id,'Mano');return m}
 
 /* ---------- geometría de las cuerdas ---------- */
@@ -334,7 +338,7 @@ const staticBars=new Set();
 function analyzeAll(){staticBars.clear();ans=mechs().map(analyze);const Tall=new Map();for(const a of ans)for(const [k,v] of a.T)Tall.set(k,v);
   let A=null;if(sel){A=ans.find(a=>sel.t==='cable'?a.M.cs.some(c=>c.id===sel.id):a.M.ids.has(sel.id))}
   if(!A)A=ans.find(a=>a.M.key===actKey)||ans.find(a=>a.ok)||ans[0];
-  if(A)actKey=A.M.key;an=A?{...A}:{T:new Map(),msg:els.some(e=>e.t!=='incline'&&e.t!=='lever')?'Añade una carga o una polea móvil':''};an.Tall=Tall;an.i=ans.indexOf(A);return an}
+  if(A)actKey=A.M.key;an=A?{...A}:{T:new Map(),msg:els.some(e=>e.t!=='incline'&&e.t!=='lever'&&e.t!=='link'&&e.t!=='pin')?'Añade una carga o una polea móvil':''};an.Tall=Tall;an.i=ans.indexOf(A);return an}
 
 /* ---------- simulación ---------- */
 const snap=()=>new Map(els.map(e=>[e.id,{x:e.x,y:e.y,th:e.th||0,ang:e.ang||0,pos:e.pos}]));
@@ -445,14 +449,14 @@ function delSel(){if(!sel)return;push();endSim();
   if(sel.t==='cable')cables=cables.filter(c=>c.id!==sel.id);
   else if(sel.t==='label')labels=labels.filter(l=>l.id!==sel.id);
   else{const id=sel.id;els=els.filter(e=>e.id!==id);cables=cables.filter(c=>!c.n.some(n=>n.e===id))}
-  els=els.filter(e=>(e.t!=='hand'&&e.t!=='anchor')||cables.some(c=>c.n.some(n=>n.e===e.id)));sel=null;refresh()}
+  els=els.filter(e=>(e.t!=='hand'&&e.t!=='anchor')||cables.some(c=>c.n.some(n=>n.e===e.id)));els=els.filter(e=>e.t!=='pin'||(E(e.a)&&(e.b==null||E(e.b))));sel=null;refresh()}
 
 /* ---------- vista ---------- */
 const toS=p=>({x:p.x*view.s+view.x,y:p.y*view.s+view.y});
 const toW=p=>({x:(p.x-view.x)/view.s,y:(p.y-view.y)/view.s});
 function resize(){const r=stage.getBoundingClientRect();dpr=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;dirty=true}
 function fit(){let x0=1e9,x1=-1e9,y0=-60,y1=FLOOR+40;
-  for(const e of els){const r=e.t==='pulley'?e.r:e.t==='winch'?Math.max(e.R,e.r1):e.t==='load'?100:e.t==='bar'?e.w/2+40:30;if(e.t==='lever'){for(const p of e.pts){const w=levW(e,p);x0=Math.min(x0,w.x-200);x1=Math.max(x1,w.x+200)}continue}if(e.t==='incline'){const q=ramp(e);x0=Math.min(x0,q.T.x-120,q.V.x-120);x1=Math.max(x1,q.T.x+120,q.V.x+120);continue}x0=Math.min(x0,e.x-r);x1=Math.max(x1,e.x+r)}
+  for(const e of els){const r=e.t==='pulley'?e.r:e.t==='winch'?Math.max(e.R,e.r1):e.t==='load'?100:e.t==='bar'?e.w/2+40:30;if(e.t==='lever'){for(const p of e.pts){const w=levW(e,p);x0=Math.min(x0,w.x-200);x1=Math.max(x1,w.x+200)}continue}if(e.t==='incline'){const q=ramp(e);x0=Math.min(x0,q.T.x-120,q.V.x-120);x1=Math.max(x1,q.T.x+120,q.V.x+120);continue}if(e.t==='link'){for(const p of e.pts){const q=LW(e,p);x0=Math.min(x0,q.x-60);x1=Math.max(x1,q.x+60);y0=Math.min(y0,q.y-60)}continue}x0=Math.min(x0,e.x-r);x1=Math.max(x1,e.x+r)}
   if(x0>x1){x0=0;x1=1000}const s=Math.min((W-60)/(x1-x0),(H-90)/(y1-y0));view.s=Math.max(.05,Math.min(3,s));view.x=W/2-(x0+x1)/2*view.s;view.y=40-y0*view.s;dirty=true}
 function zoom(f,px=W/2,py=H/2){const w=toW({x:px,y:py});view.s=Math.max(.05,Math.min(4,view.s*f));view.x=px-w.x*view.s;view.y=py-w.y*view.s;dirty=true}
 
@@ -781,6 +785,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
       if(cs.length>1){ctx.strokeStyle='#7d8894';ctx.lineWidth=Math.max(3*px,8);ctx.beginPath();cs.forEach((c,i)=>i?ctx.lineTo(c.x,c.b):ctx.moveTo(c.x,c.b));ctx.stroke()}}
     ctx.restore();{const gm=g.reduce((s,e)=>s+(e.pm||0),0);if(gm>0)vecs.push([B.F.W({x:B.x0+B.w+14,y:0}).x,g.reduce((s,e)=>s+e.y,0)/g.length,gm*G,0])}}
   for(const e of els)if(e.t==='incline')drawRamp(e,isSel(e));
+  for(const e of els)if(e.t==='link')drawLink(e,isSel(e));for(const e of els)if(e.t==='pin')drawPin(e,isSel(e));
   for(const e of els)if(e.t==='lever')drawLever(e,isSel(e));
   // cargas
   for(const e of els)if(e.t==='load'){rod(e.x,e.y,e.y+20);ctx.fillStyle='#4a5563';ctx.beginPath();ctx.arc(e.x,e.y,6,0,TAU);ctx.fill();
@@ -817,7 +822,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
         const hx=-u.y,hy=u.x,k=12*px;ctx.moveTo(x2-u.x*k+hx*k*.6,y2-u.y*k+hy*k*.6);ctx.lineTo(x2,y2);ctx.lineTo(x2-u.x*k-hx*k*.6,y2-u.y*k-hy*k*.6);ctx.stroke()}}}
   // etiquetas
   ctx.font=`600 ${14*px}px Barlow`;ctx.textBaseline='middle';
-  for(const e of els){if(e.t==='anchor'||e.t==='incline')continue;let x=e.x,y=e.y,t=nm.get(e.id);if(e.t==='pulley'){const C=coaxOf(e);if(C.length>1){if(C[0]!==e)continue;const ns=C.map(x=>nm.get(x.id)).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));t=ns.join('·')}}if(e.t==='lever'){const h=Math.max(110,(e.th||24)*4);x+=h*.6+12*px;y+=h-14*px}ctx.textAlign='left';
+  for(const e of els){if(e.t==='anchor'||e.t==='incline'||e.t==='link'||e.t==='pin')continue;let x=e.x,y=e.y,t=nm.get(e.id);if(e.t==='pulley'){const C=coaxOf(e);if(C.length>1){if(C[0]!==e)continue;const ns=C.map(x=>nm.get(x.id)).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));t=ns.join('·')}}if(e.t==='lever'){const h=Math.max(110,(e.th||24)*4);x+=h*.6+12*px;y+=h-14*px}ctx.textAlign='left';
     if(e.t==='pulley'){x+=e.r*.7+6*px;y-=e.r*.7+6*px}else if(e.t==='winch'){x+=e.r1*.7+6*px;y-=e.r1*.7+6*px}else if(e.t==='load'){x+=boxW(e)/2+8*px;y+=20+boxH(e)/2}
     else if(e.t==='bar'&&barBody(e)){x+=e.w/2+14*px}
     else if(e.t==='bar'){const u=handDir(e);x+=u&&u.x>.5?-14*px:16*px;y+=u&&u.y<-.5?-60*px:48*px;if(u&&u.x>.5)ctx.textAlign='right';const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,1)+' N';kgL(x,y,a.F)}}
@@ -912,6 +917,12 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       r.appendChild(btn('Quitar','',()=>{push();endSim();c.n.splice(i,1);refresh()}));body.appendChild(r)});
     g.appendChild(btn('Eliminar cuerda','',delSel));body.appendChild(g);return}
   $('selName').textContent=(e.t==='pulley'?(e.fixed?'Polea fija ':'Polea móvil '):e.t==='load'?'Carga ':e.t==='winch'?(e.r2>0?'Torno diferencial ':'Torno '):e.t==='hand'||e.t==='bar'||e.t==='incline'||e.t==='lever'?'':'')+nm.get(e.id);
+  if(e.t==='link'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Pieza móvil o fija" style="flex:1"><button>Se mueve</button><button>Fija</button></div>';
+    s.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',!!e.fixed===(i===1));b.onclick=()=>{push();e.fixed=i===1;if(!e.fixed)delete e.fixed;refresh()}});body.appendChild(s);
+    if(!e.closed)body.appendChild(field('Grosor (mm)',e.w||24,4,120,1,v=>{e.w=Math.max(2,v)}));
+    const p=document.createElement('p');p.className='empty';p.textContent='Arrástrala para moverla: las piezas unidas a ella la siguen. Con «+ Fulcro / unión» toca un punto de la pieza para fijarla (fulcro) o donde se cruza con otra para articularlas (unión).';body.appendChild(p);
+    g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
+  if(e.t==='pin'){const p=document.createElement('p');p.className='empty';p.textContent=e.b==null?'Fulcro: la pieza gira alrededor de este punto. Arrástralo para cambiarlo de sitio.':'Unión: articula las dos piezas en este punto.';body.appendChild(p);g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
   if(e.t==='pulley'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Tipo de polea"><button>Fija</button><button>Móvil</button></div>';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
     const setF=v=>{push();endSim();for(const x of els)if(x.t==='pulley'&&x.grp===e.grp)x.fixed=v;refresh()};bf.onclick=()=>setF(true);bm.onclick=()=>setF(false);body.appendChild(s);
@@ -1044,6 +1055,71 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
     if(e.t==='load'&&Math.abs(p.x-e.x)<boxW(e)/2+tol&&p.y>e.y-tol&&p.y<e.y+20+boxH(e)+tol)return{e:e.id,k:'hook'}}
   if(onlyEl)return null;if(p.y<tol)return{k:'new-anchor'};return null}
 
+/* ---------- mecanismos: piezas rígidas dibujadas a mano, fulcros y uniones ----------
+   pieza: {t:'link',x,y,ang,pts:[{x,y}] (locales), closed (placa) o barra de grosor w, fixed (no se mueve)}
+   unión: {t:'pin',a,pa (local en a),b,pb (local en b)}; fulcro: b=null y pb = punto fijo del mundo. x,y = posición en el mundo */
+let linkMode=false,pinMode=false;
+const LW=(e,p)=>{const c=Math.cos(e.ang||0),s=Math.sin(e.ang||0);return{x:e.x+c*p.x-s*p.y,y:e.y+s*p.x+c*p.y}};
+const LL=(e,w)=>{const c=Math.cos(e.ang||0),s=Math.sin(e.ang||0),u=w.x-e.x,v=w.y-e.y;return{x:c*u+s*v,y:-s*u+c*v}};
+const pinA=pn=>{const a=E(pn.a);return a?LW(a,pn.pa):{x:pn.x,y:pn.y}};
+const pinB=pn=>{if(pn.b==null)return pn.pb;const b=E(pn.b);return b?LW(b,pn.pb):pinA(pn)};
+function pinSync(){for(const e of els)if(e.t==='pin'){const p=pinA(e);e.x=p.x;e.y=p.y}}
+function segD(w,a,b){const dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((w.x-a.x)*dx+(w.y-a.y)*dy)/L2));return Math.hypot(w.x-a.x-t*dx,w.y-a.y-t*dy)}
+function linkHit(e,w,tol){const q=LL(e,w),P=e.pts;if(e.closed){let ins=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i].y>q.y)!==(P[j].y>q.y)&&q.x<(P[j].x-P[i].x)*(q.y-P[i].y)/(P[j].y-P[i].y)+P[i].x)ins=!ins;if(ins)return true}
+  const n=e.closed?P.length:P.length-1;for(let i=0;i<n;i++)if(segD(q,P[i],P[(i+1)%P.length])<(e.closed?0:(e.w||24)/2)+tol)return true;return false}
+// simplifica un trazo (Ramer-Douglas-Peucker)
+function rdp(P,eps){if(P.length<3)return P;let k=0,d=0;for(let i=1;i<P.length-1;i++){const x=segD(P[i],P[0],P[P.length-1]);if(x>d){d=x;k=i}}
+  return d>eps?[...rdp(P.slice(0,k+1),eps).slice(0,-1),...rdp(P.slice(k),eps)]:[P[0],P[P.length-1]]}
+function finishLink(raw){if(raw.length<2)return;let P=rdp(raw,10/view.s);const L=raw.reduce((s,p,i)=>i?s+Math.hypot(p.x-raw[i-1].x,p.y-raw[i-1].y):0,0);if(L<40)return;
+  const closed=P.length>=4&&Math.hypot(P[0].x-P.at(-1).x,P[0].y-P.at(-1).y)<Math.max(30/view.s,L*.12);if(closed)P=P.slice(0,-1);
+  const cx=P.reduce((s,p)=>s+p.x,0)/P.length,cy=P.reduce((s,p)=>s+p.y,0)/P.length;push();
+  const e=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:P.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed,w:24});sel={t:'el',id:e.id};refresh();
+  toast(closed?'Placa rígida creada':'Barra rígida creada')}
+// punto de una pieza más cercano a w entre sus vértices (para que fulcros y uniones caigan justo en los extremos)
+function snapLink(e,w,tol){let best=null,d=tol;for(const p of e.pts){const q=LW(e,p),x=Math.hypot(q.x-w.x,q.y-w.y);if(x<d){d=x;best=q}}return best||w}
+function addPin(w){const tol=16/view.s,L=els.filter(e=>e.t==='link'&&linkHit(e,w,tol)).reverse();if(!L.length){toast('Toca encima de una pieza rígida');return}
+  let p=snapLink(L[0],w,tol);if(L[1]&&p===w)p=snapLink(L[1],w,tol);push();let pn;
+  if(L.length>=2)pn=add({t:'pin',a:L[0].id,pa:LL(L[0],p),b:L[1].id,pb:LL(L[1],p),x:p.x,y:p.y});
+  else pn=add({t:'pin',a:L[0].id,pa:LL(L[0],p),b:null,pb:{x:Math.round(p.x),y:Math.round(p.y)},x:p.x,y:p.y});
+  sel={t:'el',id:pn.id};refresh();toast(L.length>=2?'Unión entre las dos piezas':'Fulcro: la pieza gira alrededor de este punto')}
+// piezas unidas (directa o indirectamente) a una dada
+function linkComp(e0){const S=new Set([e0.id]);let ch=true;while(ch){ch=false;for(const p of els)if(p.t==='pin'&&p.b!=null){const ia=S.has(p.a),ib=S.has(p.b);if(ia!==ib){S.add(p.a);S.add(p.b);ch=true}}}
+  return els.filter(e=>e.t==='link'&&S.has(e.id))}
+const RA=300;// escala de los ángulos en el solver (mm por radián)
+function mechSys(V){const idx=new Map(V.map((e,i)=>[e.id,i])),ids=new Set(V.map(e=>e.id)),pins=els.filter(p=>p.t==='pin'&&(ids.has(p.a)||(p.b!=null&&ids.has(p.b))));
+  const res=()=>{const r=[];for(const p of pins){const A=pinA(p),B=pinB(p);r.push(A.x-B.x,A.y-B.y)}return r};
+  const jac=()=>{const n=V.length*3,J=[];const dP=(e,pl,sg,rx,ry)=>{const i=idx.get(e.id);if(i==null)return;const c=Math.cos(e.ang||0),s=Math.sin(e.ang||0);
+      rx[3*i]+=sg;ry[3*i+1]+=sg;rx[3*i+2]+=sg*(-s*pl.x-c*pl.y)/RA;ry[3*i+2]+=sg*(c*pl.x-s*pl.y)/RA};
+    for(const p of pins){const rx=new Array(n).fill(0),ry=new Array(n).fill(0),a=E(p.a);if(a)dP(a,p.pa,1,rx,ry);if(p.b!=null){const b=E(p.b);if(b)dP(b,p.pb,-1,rx,ry)}J.push(rx,ry)}return J};
+  const mv=d=>V.forEach((e,i)=>{e.x+=d[3*i];e.y+=d[3*i+1];e.ang=(e.ang||0)+d[3*i+2]/RA});
+  return{V,pins,res,jac,mv}}
+// mínimos cuadrados amortiguados: (AᵀA + λI) x = Aᵀb
+function dls(A,b,lam){const n=A[0]?A[0].length:0;if(!n)return[];const M=[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>A.reduce((s,r)=>s+r[i]*r[j],0)+(i===j?lam:0))),y=[...Array(n)].map((_,i)=>A.reduce((s,r,k)=>s+r[i]*b[k],0));return lsolve(M,y)}
+function mechProject(S){for(let it=0;it<40;it++){const r=S.res();if(!r.length||Math.max(...r.map(Math.abs))<.02)return true;const J=S.jac(),d=dls(J,r.map(v=>-v),1e-6);if(!d)return false;
+    const m=Math.max(...d.map(Math.abs));S.mv(m>80?d.map(v=>v*80/m):d)}return Math.max(0,...S.res().map(Math.abs))<.5}
+const snapL=()=>new Map(els.filter(e=>e.t==='link'||e.t==='pin').map(e=>[e.id,{x:e.x,y:e.y,ang:e.ang,pb:e.pb&&{...e.pb}}]));
+const backL=o=>{for(const e of els){const s=o.get(e.id);if(s){e.x=s.x;e.y=s.y;e.ang=s.ang;if(s.pb)e.pb=s.pb}}};
+// arrastrar el punto g (local) de la pieza e hacia T: el resto del mecanismo le sigue respetando fulcros y uniones
+function mechDrag(e,g,T){const V=linkComp(e).filter(x=>!x.fixed);if(!V.includes(e))return;const S=mechSys(V);
+  if(!S.pins.length){const p=LW(e,g);e.x+=T.x-p.x;e.y+=T.y-p.y;return}
+  const i0=V.indexOf(e);for(let k=0;k<6;k++){const p=LW(e,g),dx=T.x-p.x,dy=T.y-p.y,D=Math.hypot(dx,dy);if(D<.3)break;const st=Math.min(1,15/D),o=snapL();
+    const n=V.length*3,c=Math.cos(e.ang||0),s=Math.sin(e.ang||0),jx=new Array(n).fill(0),jy=new Array(n).fill(0);jx[3*i0]=1;jy[3*i0+1]=1;jx[3*i0+2]=(-s*g.x-c*g.y)/RA;jy[3*i0+2]=(c*g.x-s*g.y)/RA;
+    const W=60,J=S.jac().map(r=>r.map(v=>v*W)),r=S.res().map(v=>-v*W),d=dls([...J,jx,jy],[...r,dx*st,dy*st],.05);if(!d){backL(o);break}S.mv(d);if(!mechProject(S)){backL(o);break}
+    const q=LW(e,g);if(Math.hypot(T.x-q.x,T.y-q.y)>D-.05){backL(o);break}}
+  pinSync();dirty=true}
+// mover un fulcro o una pieza fija: las piezas unidas se recolocan
+function mechSettle(V){V=V.filter(x=>!x.fixed);if(!V.length)return true;const S=mechSys(V),o=snapL();if(!mechProject(S)){backL(o);return false}pinSync();return true}
+function drawLink(e,on){const px=1/view.s,P=e.pts.map(p=>LW(e,p)),fx=e.fixed,c1=fx?'#c3ccd6':'#e8c88e',c2=fx?'#6b7887':'#a27c3f';ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  const path=()=>{ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(e.closed)ctx.closePath()};
+  if(e.closed){path();ctx.fillStyle=c1;ctx.globalAlpha=.92;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=on?css('--out'):c2;ctx.lineWidth=(on?4:2.5)*px;ctx.stroke()}
+  else{const w=e.w||24;if(on){path();ctx.strokeStyle=css('--out');ctx.lineWidth=w+10*px;ctx.stroke()}path();ctx.strokeStyle=c2;ctx.lineWidth=w+3*px;ctx.stroke();path();ctx.strokeStyle=c1;ctx.lineWidth=w;ctx.stroke()}
+  ctx.restore()}
+function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
+  if(p.b==null&&!els.some(l=>l.t==='link'&&l.fixed&&linkHit(l,{x,y},0))){const h=34*px,w=26*px;ctx.fillStyle='#9aa6b4';ctx.strokeStyle='#5d6a79';ctx.lineWidth=2*px;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-w/2,y+h);ctx.lineTo(x+w/2,y+h);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-w*.8,y+h);ctx.lineTo(x+w*.8,y+h);ctx.lineWidth=3*px;ctx.stroke();ctx.lineWidth=1.5*px;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(x+i*w/4,y+h);ctx.lineTo(x+i*w/4-6*px,y+h+7*px);ctx.stroke()}}
+  ctx.beginPath();ctx.arc(x,y,r+(on?4*px:0),0,TAU);ctx.fillStyle=on?css('--out'):'#fff';ctx.fill();ctx.strokeStyle='#3c4653';ctx.lineWidth=2*px;ctx.stroke();
+  ctx.beginPath();ctx.arc(x,y,2.5*px,0,TAU);ctx.fillStyle='#3c4653';ctx.fill();ctx.restore()}
+
 /* ---------- puntero ---------- */
 function hit(w){const tol=14/view.s;
   for(const l of labels){const b=labelBox(l);if(w.x>b.x&&w.x<b.x+b.w&&w.y>b.y&&w.y<b.y+b.h)return{e:l,k:'label'}}
@@ -1058,6 +1134,8 @@ function hit(w){const tol=14/view.s;
   for(const e of els)if(e.t==='pulley'&&!e.fixed){const B=grpBox(grpOf(e)),l=B.F.L(w);if(B.m>0&&l.x>B.x0&&l.x<B.x0+B.w&&l.y>B.yb&&l.y<B.top+B.h)return{e:grpOf(e).find(x=>x.m>0)||e,k:'el'}}
   for(const e of els)if(e.t==='winch'&&Math.hypot(w.x-e.x,w.y-e.y)<e.r1+tol)return{e,k:'el'};
   for(const e of els)if(e.t==='load'&&Math.abs(w.x-e.x)<boxW(e)/2+tol&&w.y>e.y-tol&&w.y<e.y+20+boxH(e))return{e,k:'el'};
+  for(const e of els)if(e.t==='pin'){const q=pinA(e);if(Math.hypot(w.x-q.x,w.y-q.y)<tol+6/view.s)return{e,k:'pin'}}
+  for(const e of els.slice().reverse())if(e.t==='link'&&linkHit(e,w,tol*.5))return{e,k:'link'};
   for(const c of cables){const p=path(c);if(!p)continue;for(const S of p.segs){const dx=S.p2.x-S.p1.x,dy=S.p2.y-S.p1.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((w.x-S.p1.x)*dx+(w.y-S.p1.y)*dy)/L2));
       if(Math.hypot(w.x-S.p1.x-t*dx,w.y-S.p1.y-t*dy)<tol)return{c,k:'cable'}}}
   for(const e of els)if(e.t==='incline'&&inRamp(e,w))return{e,k:'el'};
@@ -1066,6 +1144,7 @@ let drag=null;
 cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const p={x:ev.offsetX,y:ev.offsetY},w=toW(p);
   if(drawMode){stroke=[w];return}
   if(inkMode){ev.preventDefault();inkDown(w);return}
+  if(linkMode){stroke=[w];return}if(pinMode){addPin(w);return}
   if(labelMode){ev.preventDefault();push();const l={t:'label',id:nid++,x:Math.round(w.x),y:Math.round(w.y),text:''};labels.push(l);sel={t:'label',id:l.id};setLabelMode(false);editLabel(l,true);return}
   {const hz=hot.slice().reverse().find(r=>w.x>r.x&&w.x<r.x+r.w&&w.y>r.y&&w.y<r.y+r.h);if(hz){ev.preventDefault();openVal(hz);return}}
   const h=hit(w);
@@ -1073,6 +1152,8 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='cable'){sel={t:'cable',id:h.c.id};ui();dirty=true;return}
   if(h.k==='label'){if(sel&&sel.t==='label'&&sel.id===h.e.id&&ev.detail>1){ev.preventDefault();editLabel(h.e);return}sel={t:'label',id:h.e.id};push();drag={t:'move',g:[h.e],w,o:[{x:h.e.x,y:h.e.y}],moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   sel={t:'el',id:h.e.id};
+  if(h.k==='pin'){if(h.e.b==null){push();drag={t:'pin-drag',e:h.e,moved:false};cv.classList.add('dragging')}ui();dirty=true;return}
+  if(h.k==='link'){push();drag={t:'link-drag',e:h.e,g:LL(h.e,w),last:w,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
   if(h.k==='hand'&&!barBody(h.e)){const T=tetherK(h.e);if(T.length){push();endSim();drag={t:'tether',e:h.e,T,off:{x:h.e.x-w.x,y:h.e.y-w.y},moved:false};cv.classList.add('dragging');ui();return}}
   if(h.k==='lev-f'||h.k==='lev-v'){push();drag={t:h.k,e:h.e,i:h.i,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
@@ -1127,9 +1208,11 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;let blocked=false;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i})){blocked=true;break}
     // si la carga ya no puede subir más, la mano no se atasca: gira alrededor de la polea con la cuerda tensa (sin cambiar su longitud)
     if(blocked){const T=tetherK(h);if(T.length){const ox=h.x,oy=h.y;h.x=tx;h.y=ty;tether(h,T);if(minSeg()<4||h.y<20||h.y>FLOOR||T.some(t=>Math.abs(clen(t.c)-t.L0)>1)){h.x=ox;h.y=oy}dirty=true}}an=null}
+  else if(drag.t==='link-drag'){const e=drag.e;if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);drag.last=w;drag.moved=true;dirty=true}
+  else if(drag.t==='pin-drag'){const e=drag.e,o=snapL();e.pb={x:Math.round(w.x),y:Math.round(w.y)};const a=E(e.a);if(a&&!mechSettle(linkComp(a)))backL(o);pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode)finishLink(s);else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
@@ -1170,6 +1253,11 @@ const EX={
   pal2(){add({t:'lever',x:300,y:1000,ang:0,th:26,pts:[{x:0,y:0},{x:1200,y:0}],f:[{s:.3,kind:'R',v:600,dir:90},{s:1,kind:'F',v:100,dir:270,auto:true}]})},
   pal3(){add({t:'lever',x:300,y:1000,ang:0,th:26,pts:[{x:0,y:0},{x:1200,y:0}],f:[{s:1,kind:'R',v:100,dir:90},{s:.3,kind:'F',v:100,dir:270,auto:true}]})},
   palCodo(){add({t:'lever',x:700,y:1000,ang:0,th:26,pts:[{x:-500,y:0},{x:0,y:0},{x:0,y:-600}],f:[{s:0,kind:'R',v:400,dir:90},{s:1,kind:'F',v:100,dir:0,auto:true}]})},
+  barrera(){const box=add({t:'link',x:250,y:1240,ang:0,closed:true,fixed:true,pts:[{x:-150,y:-300},{x:150,y:-300},{x:150,y:260},{x:-150,y:260}]});
+    const a1=add({t:'link',x:800,y:980,ang:0,w:40,pts:[{x:-450,y:0},{x:450,y:0}]}),r1=add({t:'link',x:800,y:1080,ang:0,w:14,pts:[{x:-450,y:0},{x:450,y:0}]}),
+      a2=add({t:'link',x:1700,y:1030,ang:0,w:40,pts:[{x:-450,y:50},{x:-450,y:-50},{x:550,y:-50}]});
+    const pin=(a,b,x,y)=>add({t:'pin',a:a.id,pa:LL(a,{x,y}),b:b?b.id:null,pb:b?LL(b,{x,y}):{x,y},x,y});
+    pin(a1,null,350,980);pin(r1,null,350,1080);pin(a1,a2,1250,980);pin(r1,a2,1250,1080)},
   palCuerda(){const v=add({t:'lever',x:600,y:700,ang:0,th:26,pts:[{x:-300,y:0},{x:900,y:0}],f:[{s:1,kind:'F',v:100,dir:270,auto:true}]}),p=add({t:'pulley',x:240,y:250,r:60,fixed:true}),l=add({t:'load',x:180,y:900,m:40});
     cables.push({id:nid++,n:[{e:v.id,k:'hook',off:0},{e:p.id,k:'wrap',s:1},{e:l.id,k:'hook'}]})},
   dos(){EX.movil();for(const e of els)e.x-=200;const w=add({t:'winch',x:900,y:300,r1:80,r2:0,R:300,th:0}),l=add({t:'load',x:980,y:900,m:50});
@@ -1183,7 +1271,11 @@ $('labBtn').onclick=()=>setLabelMode(!labelMode);
 $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!showT;$('tenBtn').setAttribute('aria-pressed',showT);try{localStorage.setItem('polipastos-tensiones',showT?'1':'0')}catch(e){}dirty=true};
 $('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('input',e=>maskIn(e.target));$('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
-$('drawBtn').onclick=()=>{if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
+function setLinkMode(v){linkMode=v;if(v){pinMode=false;if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Dibuja una barra (trazo abierto) o una placa (trazo cerrado); Esc para salir')}$('aLink').setAttribute('aria-pressed',linkMode);$('aPin').setAttribute('aria-pressed',pinMode);stage.classList.toggle('drawing',linkMode)}
+function setPinMode(v){pinMode=v;if(v){if(linkMode)setLinkMode(false);if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para unirlas; Esc para salir')}$('aPin').setAttribute('aria-pressed',pinMode)}
+$('aLink').onclick=()=>setLinkMode(!linkMode);$('aPin').onclick=()=>setPinMode(!pinMode);
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false)}});
+$('drawBtn').onclick=()=>{if(!drawMode){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false)}if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
 /* ---------- escritura a mano alzada (incompatible con Dibujar) ---------- */
 // los trazos se guardan en coordenadas del mundo, así se mueven y escalan con el dibujo; tienen su propio deshacer/rehacer
 let inkMode=false,ink=[],inkPast=[],inkFut=[],inkCur=null,inkRub=null,inkCol='#1d2430',inkW=3,inkEr=false;
