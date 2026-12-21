@@ -1261,10 +1261,12 @@ function linkCOM(e){let sx=0,sy=0,sw=0;for(const t of PT(e)){const P=t.pts;if(t.
     else for(let i=1;i<P.length;i++){const L=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);sx+=(P[i].x+P[i-1].x)/2*L;sy+=(P[i].y+P[i-1].y)/2*L;sw+=L}}
   return sw?{x:sx/sw,y:sy/sw}:{x:0,y:0}}
 const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.on);
+// pieza que se está arrastrando: mientras la sujetas no se mueve por sí sola, pero el resto (gravedad, muelles) sigue actuando
+const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
 const floorPen=V=>{let m=0;for(const e of V)if(e.grav)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
 let sprFailM=new Map();
-function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg)toast(msg)}};if(!S0.length&&!Gp.length)return done();
-  const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp].flatMap(linkComp))].filter(x=>!x.fixed&&!motDriven(x));if(!all.length)return done();
+function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};if(!S0.length&&!Gp.length)return done();
+  const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp].flatMap(linkComp))].filter(x=>!x.fixed&&!motDriven(x)&&x!==dragLink());if(!all.length)return done();
   // cada grupo de piezas unidas se mueve por su cuenta (una pieza apoyada en el suelo no frena a otra que oscila)
   const groups=[],seen=new Set();for(const e of all){if(seen.has(e.id))continue;const C=linkComp(e).filter(x=>all.includes(x));C.forEach(x=>seen.add(x.id));groups.push(C)}
   let moving=false,msg='';for(const V of groups){const r=dynGroup(V,S0.filter(q=>V.some(x=>x.id===q.a||x.id===q.b)),dt);if(r===true)moving=true;else if(r)msg=r}
@@ -1281,7 +1283,9 @@ function dynGroup(V,S0,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m
     for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts],0)}
       if(!d)break;S.mv(d);ok=(!S.n||(mechProject(S)&&S.ok()))&&floorPen(V)<=pen0+1e-6;if(ok)break;backL(o)}
     if(!ok){backL(o);v.fill(0);const f=(sprFailM.get(key)||0)+1;sprFailM.set(key,f);if(f>3)res=floorPen(V)>-8?'La pieza ha llegado al suelo':S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
-    sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true}
+    sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true;
+    // en equilibrio (la gravedad empuja contra un fulcro, un cable tenso o el suelo): casi no se mueve durante un rato
+    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<1.5?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>40){res='';break}}
   V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
 function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;any=true;
@@ -1422,7 +1426,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;let blocked=false;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i})){blocked=true;break}
     // si la carga ya no puede subir más, la mano no se atasca: gira alrededor de la polea con la cuerda tensa (sin cambiar su longitud)
     if(blocked){const T=tetherK(h);if(T.length){const ox=h.x,oy=h.y;h.x=tx;h.y=ty;tether(h,T);if(minSeg()<4||h.y<20||h.y>FLOOR||T.some(t=>Math.abs(clen(t.c)-t.L0)>1)){h.x=ox;h.y=oy}dirty=true}}an=null}
-  else if(drag.t==='link-drag'){const e=drag.e;if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);drag.last=w;drag.moved=true;dirty=true}
+  else if(drag.t==='link-drag'){const e=drag.e;sprIdle=false;sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='link-v'){const e=drag.e,q=LL(e,w),o=snapL(),old={x:drag.p.x,y:drag.p.y};moveVerts(e,[drag.p],Math.round(q.x)-drag.p.x,Math.round(q.y)-drag.p.y);
     if(!mechSettle(linkComp(e))){backL(o);moveVerts(e,[drag.p],old.x-drag.p.x,old.y-drag.p.y)}pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='slot-drag'){const q=drag.e,a=E(q.a),dx=w.x-drag.last.x,dy=w.y-drag.last.y;
@@ -1569,7 +1573,7 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
   if(fall){fallStep(dt);if(fall&&t-uiT>120){uiT=t;an=null;ui()}}
   else if(!(drag&&drag.t==='move')&&!stroke)settle(dt);
   if(!fall&&!drag)motTick(dt);
-  if(!drag&&!stroke&&!sprIdle)sprTick(dt);
+  if((!drag||dragLink())&&!stroke&&!sprIdle)sprTick(dt);
   if(dirty){dirty=false;if(!an)analyzeAll();draw()}requestAnimationFrame(frame)}
 
 // al abrir o refrescar la página: lienzo en blanco y modo básico
