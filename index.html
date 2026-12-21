@@ -953,7 +953,15 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       const o=els.filter(l=>l.t==='link'&&l.id!==e.a&&linkHit(l,w,16/view.s)).reverse()[0];if(!o){toast('Aquí no hay otra pieza con la que articularla');return}push();e.b=o.id;e.pb=LL(o,w);refresh();selPanel(names())}});body.appendChild(s);
     if(e.b==null){const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Motor en este fulcro';const cb=m.querySelector('input');cb.checked=!!e.mot;
       cb.onchange=()=>{push();e.mot=cb.checked?{dir:1,rpm:10,on:false}:undefined;refresh();selPanel(names())};body.appendChild(m);
-      if(e.mot){const r=document.createElement('div');r.className='row';r.innerHTML='<div class="seg" role="group" aria-label="Sentido de giro" style="flex:1"><button>↻ Horario</button><button>↺ Antihorario</button></div>';
+      if(e.mot){const k=document.createElement('div');k.className='row';k.innerHTML='<div class="seg" role="group" aria-label="Tipo de motor" style="flex:1"><button>Motor</button><button>Servomotor</button></div>';
+        k.querySelectorAll('button').forEach((b,i)=>{const sv=e.mot.type==='servo';b.setAttribute('aria-pressed',sv===(i===1));b.onclick=()=>{if(sv===(i===1))return;push();const a=E(e.a);
+          e.mot=i?{type:'servo',deg:0,ref:a?a.ang||0:0,rpm:e.mot.rpm||10,dir:1,on:true}:{dir:1,rpm:e.mot.rpm||10,on:false};refresh();selPanel(names())}});body.appendChild(k)}
+      if(e.mot&&e.mot.type==='servo'){const a=E(e.a),cur=a?-((a.ang||0)-e.mot.ref)*180/Math.PI:0;
+        body.appendChild(field('Posición (°)',e.mot.deg,-180,180,1,v=>{e.mot.deg=Math.max(-360,Math.min(360,v))}));
+        body.appendChild(field('Velocidad (rpm)',e.mot.rpm,.1,120,.5,v=>{e.mot.rpm=Math.max(.1,Math.min(120,v))}));
+        g.appendChild(btn('0° = posición actual','',()=>{push();const a=E(e.a);if(a){e.mot.ref=a.ang||0;e.mot.deg=0}refresh();selPanel(names())}));
+        const p=document.createElement('p');p.className='empty';p.innerHTML='Posición actual: <span id="servoCur">'+nf(Math.abs(cur)<.05?0:cur,1)+'</span>°. ';p.append('El servomotor gira la pieza hasta el ángulo indicado y la mantiene ahí (positivo = antihorario ↺, medido desde la posición 0°).');body.appendChild(p)}
+      else if(e.mot){const r=document.createElement('div');r.className='row';r.innerHTML='<div class="seg" role="group" aria-label="Sentido de giro" style="flex:1"><button>↻ Horario</button><button>↺ Antihorario</button></div>';
         r.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',(e.mot.dir<0)===(i===1));b.onclick=()=>{e.mot.dir=i?-1:1;refresh();selPanel(names())}});body.appendChild(r);
         body.appendChild(field('Velocidad (rpm)',e.mot.rpm,.1,120,.5,v=>{e.mot.rpm=Math.max(.1,Math.min(120,v))}));
         g.appendChild(btn(e.mot.on?'⏸ Parar motor':'▶ Arrancar motor','',()=>{e.mot.on=!e.mot.on;refresh();selPanel(names())}))}}
@@ -1288,14 +1296,15 @@ function dynGroup(V,S0,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m
     const rk='r'+key,rc=Math.max(...v.map(Math.abs))<1.5?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>40){res='';break}}
   V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
-function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;any=true;
-    const th=p.mot.dir*p.mot.rpm*TAU/60*dt,n=Math.ceil(Math.abs(th)/(Math.PI/90))||1;
+function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;
+    let th;if(p.mot.type==='servo'){const cur=-((a.ang||0)-p.mot.ref)*180/Math.PI,df=p.mot.deg-cur,mx=p.mot.rpm*6*dt;if(Math.abs(df)<.02)continue;th=-Math.sign(df)*Math.min(Math.abs(df),mx)*Math.PI/180}
+    else th=p.mot.dir*p.mot.rpm*TAU/60*dt;any=true;const n=Math.ceil(Math.abs(th)/(Math.PI/90))||1;
     for(let i=0;i<n;i++){const o=snapL(),c=pinA(p),an=th/n,co=Math.cos(an),si=Math.sin(an),ux=a.x-c.x,uy=a.y-c.y;a.x=c.x+co*ux-si*uy;a.y=c.y+si*ux+co*uy;a.ang=(a.ang||0)+an;
       const P=pinA(p);a.x+=p.pb.x-P.x;a.y+=p.pb.y-P.y;
       const V=linkComp(a).filter(x=>!x.fixed&&x!==a&&!motDriven(x));let ok=true;if(V.length){const S=mechSys(V);ok=mechProject(S)&&S.ok()}
       if(ok){const S2=mechSys([a,...V]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()}
-      if(!ok){backL(o);p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope');ui();break}}}
-  if(any){pinSync();sprIdle=false;dirty=true}return any}
+      if(!ok){backL(o);if(p.mot.type==='servo'){p.mot.deg=Math.round(-((a.ang||0)-p.mot.ref)*180/Math.PI);toast('El servomotor no puede llegar: el mecanismo ha llegado a un tope')}else{p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope')}ui();break}}}
+  if(any){pinSync();sprIdle=false;dirty=true;const sc=$('servoCur'),pn=sel&&E(sel.id);if(sc&&pn&&pn.mot&&pn.mot.type==='servo'&&E(pn.a)){const c=-((E(pn.a).ang||0)-pn.mot.ref)*180/Math.PI;sc.textContent=nf(Math.abs(c)<.05?0:c,1)}}return any}
 // cable entre dos piezas (o una pieza y un punto fijo): no se puede estirar más de su longitud L, pero puede quedar flojo
 const tieLen=q=>{const A=pinA(q),B=sprB(q);return Math.hypot(B.x-A.x,B.y-A.y)};
 function finishTie(a0,p1,p2){if(Math.hypot(p2.x-p1.x,p2.y-p1.y)<30){toast('Arrastra desde la pieza hasta el otro extremo del cable');return}
@@ -1324,7 +1333,10 @@ function unweld(e){if(!e.xp||!e.xp.length)return;push();const parts=PT(e);e.pts=
 function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
   if(p.b==null&&!els.some(l=>l.t==='link'&&l.fixed&&linkHit(l,{x,y},0))){const h=34*px,w=26*px;ctx.fillStyle='#9aa6b4';ctx.strokeStyle='#5d6a79';ctx.lineWidth=2*px;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-w/2,y+h);ctx.lineTo(x+w/2,y+h);ctx.closePath();ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(x-w*.8,y+h);ctx.lineTo(x+w*.8,y+h);ctx.lineWidth=3*px;ctx.stroke();ctx.lineWidth=1.5*px;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(x+i*w/4,y+h);ctx.lineTo(x+i*w/4-6*px,y+h+7*px);ctx.stroke()}}
-  if(p.b==null&&p.mot){const R=20*px,d=p.mot.dir,ph=p.mot.on?performance.now()/1000*Math.min(6,p.mot.rpm/6)*d:0,a0=-Math.PI*.9+ph,a1=a0+Math.PI*1.4,col='#1f9d55';
+  if(p.b==null&&p.mot&&p.mot.type==='servo'){const R=20*px,col='#1f9d55',a=E(p.a),c=a?linkCOM(a):{x:1,y:0},T=p.mot.ref-p.mot.deg*Math.PI/180+Math.atan2(c.y-p.pa.y,c.x-p.pa.x);
+    ctx.strokeStyle=col;ctx.lineWidth=3*px;ctx.beginPath();ctx.arc(x,y,R,0,TAU);ctx.stroke();ctx.lineWidth=2*px;ctx.setLineDash([4*px,3*px]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(T)*(R+12*px),y+Math.sin(T)*(R+12*px));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=col;ctx.font=`700 ${12*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('S'+(noVals?'':' '+nf(p.mot.deg,0)+'°'),x+R+6*px,y-R+2*px)}
+  else if(p.b==null&&p.mot){const R=20*px,d=p.mot.dir,ph=p.mot.on?performance.now()/1000*Math.min(6,p.mot.rpm/6)*d:0,a0=-Math.PI*.9+ph,a1=a0+Math.PI*1.4,col='#1f9d55';
     ctx.strokeStyle=col;ctx.lineWidth=3*px;ctx.beginPath();ctx.arc(x,y,R,a0,a1);ctx.stroke();const ae=d>0?a1:a0,tx=-Math.sin(ae)*d,ty=Math.cos(ae)*d,ex=x+Math.cos(ae)*R,ey=y+Math.sin(ae)*R,nx=Math.cos(ae),ny=Math.sin(ae);
     ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(ex+tx*9*px,ey+ty*9*px);ctx.lineTo(ex-tx*2*px+nx*6*px,ey-ty*2*px+ny*6*px);ctx.lineTo(ex-tx*2*px-nx*6*px,ey-ty*2*px-ny*6*px);ctx.closePath();ctx.fill();
     ctx.font=`700 ${12*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('M',x+R+10*px,y-R+2*px);if(p.mot.on)dirty=true}
