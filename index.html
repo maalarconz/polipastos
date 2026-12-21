@@ -784,7 +784,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
       if(cs.length>1){ctx.strokeStyle='#7d8894';ctx.lineWidth=Math.max(3*px,8);ctx.beginPath();cs.forEach((c,i)=>i?ctx.lineTo(c.x,c.b):ctx.moveTo(c.x,c.b));ctx.stroke()}}
     ctx.restore();{const gm=g.reduce((s,e)=>s+(e.pm||0),0);if(gm>0)vecs.push([B.F.W({x:B.x0+B.w+14,y:0}).x,g.reduce((s,e)=>s+e.y,0)/g.length,gm*G,0])}}
   for(const e of els)if(e.t==='incline')drawRamp(e,isSel(e));
-  for(const e of els)if(e.t==='slot'&&e.b==null)drawSlot(e,isSel(e),0);for(const e of els)if(e.t==='link')drawLink(e,isSel(e));for(const e of els)if(e.t==='slot'&&e.b!=null)drawSlot(e,isSel(e),0);for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),1);for(const e of els)if(e.t==='spring')drawSpring(e,isSel(e));for(const e of els)if(e.t==='pin')drawPin(e,isSel(e));
+  for(const e of els)if(e.t==='link')drawLink(e,isSel(e));for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),0);for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),1);for(const e of els)if(e.t==='spring')drawSpring(e,isSel(e));for(const e of els)if(e.t==='pin')drawPin(e,isSel(e));
   for(const e of els)if(e.t==='lever')drawLever(e,isSel(e));
   // cargas
   for(const e of els)if(e.t==='load'){rod(e.x,e.y,e.y+20);ctx.fillStyle='#4a5563';ctx.beginPath();ctx.arc(e.x,e.y,6,0,TAU);ctx.fill();
