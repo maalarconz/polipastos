@@ -202,8 +202,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{cssC.c
 const mod=a=>((a%TAU)+TAU)%TAU;
 
 /* ---------- nombres ---------- */
-function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0,bar:0,incline:0,lever:0,link:0,fulcro:0,union:0,slot:0,spring:0};
-  for(const e of els){if(e.t==='anchor'){m.set(e.id,'Techo');continue}if(e.t==='pin'){const k=e.b==null?'fulcro':'union';c[k]++;m.set(e.id,(e.b==null?'Fulcro ':'Articulación ')+c[k]);continue}if(e.t==='link'){c.link++;m.set(e.id,'Pieza '+c.link);continue}if(e.t==='slot'||e.t==='spring'){c[e.t]++;m.set(e.id,(e.t==='slot'?'Ranura ':'Muelle ')+c[e.t]);continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador ',incline:'Plano ',lever:'Palanca '}[e.t]+c[e.t])}
+function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0,bar:0,incline:0,lever:0,link:0,fulcro:0,union:0,slot:0,spring:0,tie:0};
+  for(const e of els){if(e.t==='anchor'){m.set(e.id,'Techo');continue}if(e.t==='pin'){const k=e.b==null?'fulcro':'union';c[k]++;m.set(e.id,(e.b==null?'Fulcro ':'Articulación ')+c[k]);continue}if(e.t==='link'){c.link++;m.set(e.id,'Pieza '+c.link);continue}if(e.t==='slot'||e.t==='spring'||e.t==='tie'){c[e.t]++;m.set(e.id,{slot:'Ranura ',spring:'Muelle ',tie:'Cable '}[e.t]+c[e.t]);continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador ',incline:'Plano ',lever:'Palanca '}[e.t]+c[e.t])}
   if(c.hand===1)for(const e of els)if(e.t==='hand')m.set(e.id,'Mano');return m}
 
 /* ---------- geometría de las cuerdas ---------- */
@@ -787,7 +787,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
       if(cs.length>1){ctx.strokeStyle='#7d8894';ctx.lineWidth=Math.max(3*px,8);ctx.beginPath();cs.forEach((c,i)=>i?ctx.lineTo(c.x,c.b):ctx.moveTo(c.x,c.b));ctx.stroke()}}
     ctx.restore();{const gm=g.reduce((s,e)=>s+(e.pm||0),0);if(gm>0)vecs.push([B.F.W({x:B.x0+B.w+14,y:0}).x,g.reduce((s,e)=>s+e.y,0)/g.length,gm*G,0])}}
   for(const e of els)if(e.t==='incline')drawRamp(e,isSel(e));
-  for(const e of els)if(e.t==='link')drawLink(e,isSel(e));for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),0);for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),1);for(const e of els)if(e.t==='spring')drawSpring(e,isSel(e));for(const e of els)if(e.t==='pin')drawPin(e,isSel(e));
+  for(const e of els)if(e.t==='link')drawLink(e,isSel(e));for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),0);for(const e of els)if(e.t==='slot')drawSlot(e,isSel(e),1);for(const e of els)if(e.t==='tie')drawTie(e,isSel(e));for(const e of els)if(e.t==='spring')drawSpring(e,isSel(e));for(const e of els)if(e.t==='pin')drawPin(e,isSel(e));
   for(const e of els)if(e.t==='lever')drawLever(e,isSel(e));
   // cargas
   for(const e of els)if(e.t==='load'){rod(e.x,e.y,e.y+20);ctx.fillStyle='#4a5563';ctx.beginPath();ctx.arc(e.x,e.y,6,0,TAU);ctx.fill();
@@ -925,6 +925,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     r1.appendChild(btn('+ Fulcro / articulación','',()=>setPinMode(true)));
     r1.appendChild(btn('+ Ranura guiada','',()=>{setJMode('slot',e.id);toast('Traza la ranura arrastrando junto al punto de la pieza que debe deslizar (sobre otra pieza o en el fondo, fija); con Mayúsculas, recta a 15°')}));
     r1.appendChild(btn('+ Muelle','',()=>{setJMode('spring',e.id);toast('Arrastra desde un punto de la pieza hasta otra pieza o un punto fijo')}));
+    r1.appendChild(btn('+ Cable','',()=>{setJMode('tie',e.id);toast('Arrastra desde un punto de la pieza hasta otra pieza o un punto fijo')}));
     r1.appendChild(btn('Soldar con otra pieza','',()=>{if(!els.some(l=>l.t==='link'&&l!==e)){toast('Primero dibuja otra pieza');return}setLinkMode(false);setPinMode(false);weldMode=e.id;toast('Toca la pieza que quieres soldar a esta; Esc para cancelar')}));
     if(e.xp&&e.xp.length)r1.appendChild(btn('Separar soldadura','',()=>unweld(e)));body.appendChild(r1);
     g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
@@ -932,9 +933,14 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     s.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',!!e.rot===(i===1));b.onclick=()=>{if(!!e.rot===(i===1))return;push();e.rot=i===1;if(!e.rot)e.r0=(E(e.a).ang||0)-(e.b!=null?E(e.b).ang||0:0);refresh();selPanel(names())}});body.appendChild(s);
     const p=document.createElement('p');p.className='empty';p.textContent=(e.b==null?'Ranura fija al fondo. ':'Ranura hecha en '+names().get(e.b)+'. ')+'El punto de '+names().get(e.a)+' desliza por ella, sin salirse de sus extremos'+(e.rot?' y puede girar (pasador en una ranura).':' y la pieza no gira (corredera).');body.appendChild(p);
     g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
+  if(e.t==='tie'){const d=tieLen(e);
+    body.appendChild(field('Longitud del cable (mm)',e.L,1,1e5,1,v=>{const L0=e.L;e.L=Math.max(1,v);const A=E(e.a),B=e.b!=null?E(e.b):null,V=[...new Set([...(A?linkComp(A):[]),...(B?linkComp(B):[])])];if(!mechSettle(V)){e.L=L0;toast('Con esa longitud el mecanismo no se puede montar')}}));
+    const p=document.createElement('p');p.className='empty';p.textContent=(d>e.L-1?'Tenso':'Flojo')+'. Un cable solo tira: impide que los dos puntos se separen más de su longitud, pero no que se acerquen.';body.appendChild(p);
+    g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
   if(e.t==='spring'){const st=sprState(e);
     body.appendChild(field('Constante k (N/m)',e.k,1,1e6,10,v=>{e.k=Math.max(1,v)}));
     body.appendChild(field('Longitud en reposo (mm)',e.L0,1,1e5,1,v=>{e.L0=Math.max(1,v)}));
+    body.appendChild(field('Diámetro del muelle (mm)',sprD(e),4,300,1,v=>{e.d=Math.max(4,v)}));
     g.appendChild(btn('Reposo = longitud actual','',()=>{push();e.L0=Math.round(sprState(e).L);refresh();selPanel(names())}));
     const p=document.createElement('p');p.className='empty';p.textContent='Longitud actual: '+fmtL(st.L)+'. F = k·Δx = '+nf(Math.abs(st.F),1)+' N'+(Math.abs(st.dx)<.5?' (en reposo).':st.dx>0?' (estirado: tira de las piezas).':' (comprimido: empuja las piezas).')+' Al soltar el mecanismo, el muelle lo mueve hasta su longitud de reposo o hasta un tope.';body.appendChild(p);
     g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
@@ -942,7 +948,14 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     s.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',(e.b!=null)===(i===1));b.onclick=()=>{if((e.b!=null)===(i===1))return;const w=pinA(e);
       if(i===0){push();e.b=null;e.pb={x:Math.round(w.x),y:Math.round(w.y)};refresh();selPanel(names());return}
       const o=els.filter(l=>l.t==='link'&&l.id!==e.a&&linkHit(l,w,16/view.s)).reverse()[0];if(!o){toast('Aquí no hay otra pieza con la que articularla');return}push();e.b=o.id;e.pb=LL(o,w);refresh();selPanel(names())}});body.appendChild(s);
-    const p=document.createElement('p');p.className='empty';p.textContent=e.b==null?'Fulcro: la pieza gira alrededor de este punto fijo. Arrástralo para cambiarlo de sitio.':'Articulación: une las dos piezas en este punto; pueden girar una respecto a la otra.';body.appendChild(p);g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
+    if(e.b==null){const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Motor en este fulcro';const cb=m.querySelector('input');cb.checked=!!e.mot;
+      cb.onchange=()=>{push();e.mot=cb.checked?{dir:1,rpm:10,on:false}:undefined;refresh();selPanel(names())};body.appendChild(m);
+      if(e.mot){const r=document.createElement('div');r.className='row';r.innerHTML='<div class="seg" role="group" aria-label="Sentido de giro" style="flex:1"><button>↻ Horario</button><button>↺ Antihorario</button></div>';
+        r.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',(e.mot.dir<0)===(i===1));b.onclick=()=>{e.mot.dir=i?-1:1;refresh();selPanel(names())}});body.appendChild(r);
+        body.appendChild(field('Velocidad (rpm)',e.mot.rpm,.1,120,.5,v=>{e.mot.rpm=Math.max(.1,Math.min(120,v))}));
+        g.appendChild(btn(e.mot.on?'⏸ Parar motor':'▶ Arrancar motor','',()=>{e.mot.on=!e.mot.on;refresh();selPanel(names())}))}}
+    if(!(e.b==null&&e.mot)){const p=document.createElement('p');p.className='empty';p.textContent=e.b==null?'Fulcro: la pieza gira alrededor de este punto fijo. Arrástralo para cambiarlo de sitio.':'Articulación: une las dos piezas en este punto; pueden girar una respecto a la otra.';body.appendChild(p)}
+    g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
   if(e.t==='pulley'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Tipo de polea"><button>Fija</button><button>Móvil</button></div>';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
     const setF=v=>{push();endSim();for(const x of els)if(x.t==='pulley'&&x.grp===e.grp)x.fixed=v;refresh()};bf.onclick=()=>setF(true);bm.onclick=()=>setF(false);body.appendChild(s);
@@ -1080,7 +1093,7 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
    unión: {t:'pin',a,pa (local en a),b,pb (local en b)}; fulcro: b=null y pb = punto fijo del mundo. x,y = posición en el mundo */
 let linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
 // uniones entre piezas: fulcro/articulación (pin), ranura guiada (slot) y muelle (spring); todas con a, pa (punto local en la pieza a)
-const JT=new Set(['pin','slot','spring']),isJ=e=>JT.has(e.t);
+const JT=new Set(['pin','slot','spring','tie']),isJ=e=>JT.has(e.t);
 // partes de una pieza: la principal (pts, closed, w) y las soldadas (xp: [{pts,closed,w}], en coordenadas locales de la pieza)
 const PT=e=>[{pts:e.pts,closed:e.closed,w:e.w},...(e.xp||[])];
 const LW=(e,p)=>{const c=Math.cos(e.ang||0),s=Math.sin(e.ang||0);return{x:e.x+c*p.x-s*p.y,y:e.y+s*p.x+c*p.y}};
@@ -1114,7 +1127,7 @@ function addPin(w){const tol=16/view.s,L=els.filter(e=>e.t==='link'&&linkHit(e,w
   else pn=add({t:'pin',a:L[0].id,pa:LL(L[0],p),b:null,pb:{x:Math.round(p.x),y:Math.round(p.y)},x:p.x,y:p.y});
   sel={t:'el',id:pn.id};setPinMode(false);refresh();toast(L.length>=2?'Articulación entre las dos piezas':'Fulcro: la pieza gira alrededor de este punto')}
 // piezas unidas (directa o indirectamente) a una dada
-function linkComp(e0){const S=new Set([e0.id]);let ch=true;while(ch){ch=false;for(const p of els)if((p.t==='pin'||p.t==='slot')&&p.b!=null){const ia=S.has(p.a),ib=S.has(p.b);if(ia!==ib){S.add(p.a);S.add(p.b);ch=true}}}
+function linkComp(e0){const S=new Set([e0.id]);let ch=true;while(ch){ch=false;for(const p of els)if((p.t==='pin'||p.t==='slot'||p.t==='tie')&&p.b!=null){const ia=S.has(p.a),ib=S.has(p.b);if(ia!==ib){S.add(p.a);S.add(p.b);ch=true}}}
   return els.filter(e=>e.t==='link'&&S.has(e.id))}
 const RA=300;// escala de los ángulos en el solver (mm por radián)
 function mechSys(V){const idx=new Map(V.map((e,i)=>[e.id,i])),ids=new Set(V.map(e=>e.id)),pins=els.filter(p=>p.t==='pin'&&(ids.has(p.a)||(p.b!=null&&ids.has(p.b))));
@@ -1123,11 +1136,11 @@ function mechSys(V){const idx=new Map(V.map((e,i)=>[e.id,i])),ids=new Set(V.map(
       rx[3*i]+=sg;ry[3*i+1]+=sg;rx[3*i+2]+=sg*(-s*pl.x-c*pl.y)/RA;ry[3*i+2]+=sg*(c*pl.x-s*pl.y)/RA};
     for(const p of pins){const rx=new Array(n).fill(0),ry=new Array(n).fill(0),a=E(p.a);if(a)dP(a,p.pa,1,rx,ry);if(p.b!=null){const b=E(p.b);if(b)dP(b,p.pb,-1,rx,ry)}J.push(rx,ry)}return J};
   const mv=d=>V.forEach((e,i)=>{e.x+=d[3*i];e.y+=d[3*i+1];e.ang=(e.ang||0)+d[3*i+2]/RA});
-  const slots=els.filter(p=>p.t==='slot'&&(ids.has(p.a)||(p.b!=null&&ids.has(p.b))));
-  const sres=()=>{const r=[];for(const q of slots){const g=slotG(q);r.push(g.d);if(!q.rot)r.push(((E(q.a).ang||0)-(q.b!=null?E(q.b).ang||0:0)-q.r0)*RA)}return r};
+  const slots=els.filter(p=>(p.t==='slot'||p.t==='tie')&&(ids.has(p.a)||(p.b!=null&&ids.has(p.b))));
+  const sres=()=>{const r=[];for(const q of slots){if(q.t==='tie'){const d=tieLen(q);r.push(d>q.L?d-q.L:0);continue}const g=slotG(q);r.push(g.d);if(!q.rot)r.push(((E(q.a).ang||0)-(q.b!=null?E(q.b).ang||0:0)-q.r0)*RA)}return r};
   const jac2=()=>{const J=jac();if(!slots.length)return J;const n=V.length*3,r0=sres(),R=r0.map(()=>new Array(n).fill(0)),h=1e-3;
     for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=h;mv(d);const r1=sres();d[j]=-h;mv(d);r1.forEach((v,k)=>R[k][j]=(v-r0[k])/h)}return[...J,...R]};
-  const ok=()=>slots.every(q=>{const g=slotG(q);return g.t>-1&&g.t<g.L+1});
+  const ok=()=>slots.every(q=>{if(q.t==='tie')return true;const g=slotG(q);return g.t>-1&&g.t<g.L+1});
   return{V,pins,slots,n:pins.length+slots.length,res:()=>[...res(),...sres()],jac:jac2,mv,ok}}
 // geometría de una ranura: extremos en el mundo, distancia (con signo) del punto que desliza a la recta y posición t a lo largo de ella
 function slotG(q){const b=q.b!=null?E(q.b):null,S1=b?LW(b,q.s1):q.s1,S2=b?LW(b,q.s2):q.s2,A=pinA(q),L=Math.hypot(S2.x-S1.x,S2.y-S1.y)||1,ux=(S2.x-S1.x)/L,uy=(S2.y-S1.y)/L;
@@ -1212,9 +1225,10 @@ function finishSpring(a0,p1,p2){if(Math.hypot(p2.x-p1.x,p2.y-p1.y)<30){toast('Ar
   const q=add({t:'spring',a:a.id,pa:LL(a,w1),b:b?b.id:null,pb:b?LL(b,w2):{x:Math.round(w2.x),y:Math.round(w2.y)},k:1000,L0:Math.round(Math.hypot(w2.x-w1.x,w2.y-w1.y))});
   pinSync();sel={t:'el',id:q.id};refresh();toast('Muelle colocado en reposo: al mover las piezas se estira o se comprime, y al soltarlas tira o empuja')}
 function sprState(q){const A=pinA(q),B=sprB(q),L=Math.hypot(B.x-A.x,B.y-A.y),dx=L-q.L0;return{A,B,L,dx,F:q.k*dx/1000}}
-function drawSpring(q,on){const px=1/view.s,{A,B,L,dx,F}=sprState(q);if(L<1)return;const ux=(B.x-A.x)/L,uy=(B.y-A.y)/L,nx=-uy,ny=ux,e0=Math.min(30,L*.15),N=12,amp=14;ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+const sprD=q=>q.d||Math.max(16,Math.round(((E(q.a)&&!E(q.a).closed&&E(q.a).w)||24)*1.25));
+function drawSpring(q,on){const px=1/view.s,{A,B,L,dx,F}=sprState(q);if(L<1)return;const D=sprD(q),ux=(B.x-A.x)/L,uy=(B.y-A.y)/L,nx=-uy,ny=ux,e0=Math.min(D*.7,L*.15),N=Math.max(4,Math.min(30,Math.round(q.L0/(D*.8)))),amp=D/2;ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   const zz=()=>{ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(A.x+ux*e0,A.y+uy*e0);for(let i=0;i<N;i++){const s=e0+(L-2*e0)*(i+.5)/N,sg=i%2?-1:1;ctx.lineTo(A.x+ux*s+nx*amp*sg,A.y+uy*s+ny*amp*sg)}ctx.lineTo(B.x-ux*e0,B.y-uy*e0);ctx.lineTo(B.x,B.y)};
-  if(on){zz();ctx.strokeStyle=css('--out');ctx.lineWidth=9*px;ctx.stroke()}zz();ctx.strokeStyle='#2f6fb0';ctx.lineWidth=3*px;ctx.stroke();
+  if(on){zz();ctx.strokeStyle=css('--out');ctx.lineWidth=Math.max(1.5*px,D*.12)+7*px;ctx.stroke()}zz();ctx.strokeStyle='#2f6fb0';ctx.lineWidth=Math.max(1.5*px,D*.12);ctx.stroke();
   for(const P of [A,B]){ctx.beginPath();ctx.arc(P.x,P.y,4.5*px,0,TAU);ctx.fillStyle='#2f6fb0';ctx.fill()}
   if(q.b==null){ctx.strokeStyle='#5d6a79';ctx.lineWidth=3*px;ctx.beginPath();ctx.moveTo(B.x-nx*16*px,B.y-ny*16*px);ctx.lineTo(B.x+nx*16*px,B.y+ny*16*px);ctx.stroke();ctx.lineWidth=1.5*px;
     for(let i=-2;i<=2;i++){const x=B.x+nx*i*7*px,y=B.y+ny*i*7*px;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+ux*7*px-nx*5*px,y+uy*7*px-ny*5*px);ctx.stroke()}}
@@ -1223,19 +1237,47 @@ function drawSpring(q,on){const px=1/view.s,{A,B,L,dx,F}=sprState(q);if(L<1)retu
   ctx.restore()}
 // extremo de una ranura o un muelle: con Mayúsculas, en ángulos de 15°
 function jEnd(st){const a=st[0],b=st.at(-1);if(!shiftK)return b;const d=Math.hypot(b.x-a.x,b.y-a.y),g=Math.round(Math.atan2(b.y-a.y,b.x-a.x)/(Math.PI/12))*Math.PI/12;return{x:a.x+d*Math.cos(g),y:a.y+d*Math.sin(g)}}
-// los muelles tiran o empujan: al soltar, el mecanismo se recoloca (paso a paso) hacia la mínima energía de los muelles, respetando uniones, ranuras y topes
-let sprIdle=false,sprMoved=false;
-function sprTick(){const S0=els.filter(e=>e.t==='spring'&&E(e.a));const done=msg=>{sprIdle=true;if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg)toast(msg)}};if(!S0.length)return done();
-  const V=[...new Set(S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean).flatMap(linkComp)))].filter(x=>!x.fixed);if(!V.length)return done();
-  const S=mechSys(V),n=V.length*3,En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0),kk=S0.reduce((s,q)=>s+q.k/1000,0);
-  for(let it=0;it<4;it++){const e0=En(),h=.01,g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=h;S.mv(d);const e1=En();d[j]=-h;S.mv(d);g[j]=(e1-e0)/h}
-    const gm=Math.max(...g.map(Math.abs));if(gm<.02||e0<1e-4){pinSync();return done()}
-    let st=Math.min(6,gm/kk*.5),ok=false;
-    while(st>.02&&!ok){const o=snapL(),t=g.map(v=>-v/gm*st);let d=t;
-      if(S.n){const W=60,J=S.jac().map(r=>r.map(v=>v*W)),r=S.res().map(v=>-v*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...t],0)}
-      if(d){S.mv(d);if((!S.n||(mechProject(S)&&S.ok()))&&En()<e0-1e-7)ok=true;else backL(o)}if(!ok)st/=2}
-    if(!ok){pinSync();dirty=true;return done(sprMoved&&S0.some(q=>Math.abs(sprState(q).dx)>.5)?'El muelle no puede seguir: ha llegado a un tope':'')}sprMoved=true}
-  pinSync();dirty=true}
+// los muelles tiran o empujan: al soltar, las piezas se aceleran según su masa (acero de 10 mm de espesor), rebotan y se amortiguan; uniones, ranuras, cables y topes se respetan
+let sprIdle=false,sprMoved=false,sprVel=new Map(),sprFail=0;
+function linkMass(e){let A=0,R2=0,N=0;for(const t of PT(e)){const P=t.pts;if(t.closed){let a=0;for(let i=0,j=P.length-1;i<P.length;j=i++)a+=P[j].x*P[i].y-P[i].x*P[j].y;A+=Math.abs(a)/2}
+    else for(let i=1;i<P.length;i++)A+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);for(const p of P){R2+=p.x*p.x+p.y*p.y;N++}}
+  const m=Math.max(.05,A*10*7.85e-6);return{m,I:m*Math.max(100,R2/Math.max(1,N)/3)}}
+const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.on);
+function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a));const done=msg=>{sprIdle=true;sprVel.clear();sprFail=0;if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg)toast(msg)}};if(!S0.length)return done();
+  const V=[...new Set(S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean).flatMap(linkComp)))].filter(x=>!x.fixed&&!motDriven(x));if(!V.length)return done();
+  const S=mechSys(V),n=V.length*3,En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0),M=V.flatMap(e=>{const k=linkMass(e);return[k.m,k.m,k.I/RA/RA]});
+  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=4,h=Math.min(.05,dt||.016)/sub;
+  for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
+    const gm=Math.max(...g.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(gm<.05&&vm<2){pinSync();dirty=true;return done()}
+    const damp=Math.exp(-2.2*h);for(let j=0;j<n;j++)v[j]=(v[j]-g[j]/M[j]*1000*h)*damp;
+    let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
+    const o=snapL();let d=t;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...t],0)}
+    let ok=!!d;if(ok){S.mv(d);ok=!S.n||(mechProject(S)&&S.ok())}
+    if(!ok){backL(o);v.fill(0);if(++sprFail>3){pinSync();dirty=true;return done(S0.some(q=>Math.abs(sprState(q).dx)>.5)?'El muelle no puede seguir: ha llegado a un tope':'')}break}
+    sprFail=0;V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true}
+  V.forEach((e,i)=>sprVel.set(e.id,v.slice(3*i,3*i+3)));pinSync();dirty=true}
+// motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
+function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;any=true;
+    const th=p.mot.dir*p.mot.rpm*TAU/60*dt,n=Math.ceil(Math.abs(th)/(Math.PI/90))||1;
+    for(let i=0;i<n;i++){const o=snapL(),c=pinA(p),an=th/n,co=Math.cos(an),si=Math.sin(an),ux=a.x-c.x,uy=a.y-c.y;a.x=c.x+co*ux-si*uy;a.y=c.y+si*ux+co*uy;a.ang=(a.ang||0)+an;
+      const P=pinA(p);a.x+=p.pb.x-P.x;a.y+=p.pb.y-P.y;
+      const V=linkComp(a).filter(x=>!x.fixed&&x!==a&&!motDriven(x));let ok=true;if(V.length){const S=mechSys(V);ok=mechProject(S)&&S.ok()}
+      if(ok){const S2=mechSys([a,...V]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()}
+      if(!ok){backL(o);p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope');ui();break}}}
+  if(any){pinSync();sprIdle=false;dirty=true}return any}
+// cable entre dos piezas (o una pieza y un punto fijo): no se puede estirar más de su longitud L, pero puede quedar flojo
+const tieLen=q=>{const A=pinA(q),B=sprB(q);return Math.hypot(B.x-A.x,B.y-A.y)};
+function finishTie(a0,p1,p2){if(Math.hypot(p2.x-p1.x,p2.y-p1.y)<30){toast('Arrastra desde la pieza hasta el otro extremo del cable');return}
+  const tol=16/view.s,on=w=>els.filter(l=>l.t==='link'&&linkHit(l,w,tol)).reverse(),La=on(p1),a=La.includes(a0)?a0:La[0];if(!a){toast('Empieza el cable encima de una pieza');return}
+  const b=on(p2).filter(l=>l!==a)[0]||null,w1=snapLink(a,p1,tol),w2=b?snapLink(b,p2,tol):p2;push();
+  const q=add({t:'tie',a:a.id,pa:LL(a,w1),b:b?b.id:null,pb:b?LL(b,w2):{x:Math.round(w2.x),y:Math.round(w2.y)},L:Math.round(Math.hypot(w2.x-w1.x,w2.y-w1.y))});
+  pinSync();sel={t:'el',id:q.id};refresh();toast('Cable colocado: aguanta tensión pero no empuja; puede quedar flojo')}
+function drawTie(q,on){const px=1/view.s,A=pinA(q),B=sprB(q),d=Math.hypot(B.x-A.x,B.y-A.y),sag=d<q.L-1?Math.sqrt(Math.max(0,q.L*q.L-d*d))*.55:0;ctx.save();ctx.lineCap='round';
+  const pth=()=>{ctx.beginPath();ctx.moveTo(A.x,A.y);if(sag)ctx.quadraticCurveTo((A.x+B.x)/2,(A.y+B.y)/2+sag*2,B.x,B.y);else ctx.lineTo(B.x,B.y)};
+  if(on){pth();ctx.strokeStyle=css('--out');ctx.lineWidth=8*px;ctx.stroke()}pth();ctx.strokeStyle=css('--rope');ctx.lineWidth=3*px;ctx.stroke();
+  for(const P of [A,B]){ctx.beginPath();ctx.arc(P.x,P.y,4*px,0,TAU);ctx.fillStyle=css('--rope');ctx.fill()}
+  if(q.b==null){const ux=(B.x-A.x)/(d||1),uy=(B.y-A.y)/(d||1);ctx.strokeStyle='#5d6a79';ctx.lineWidth=3*px;ctx.beginPath();ctx.moveTo(B.x+uy*14*px,B.y-ux*14*px);ctx.lineTo(B.x-uy*14*px,B.y+ux*14*px);ctx.stroke()}
+  ctx.restore()}
 // soldar la pieza b a la a: pasa a ser parte rígida de a
 function weldLinks(a,b){push();const tr=p=>{const q=LL(a,LW(b,p));return{x:Math.round(q.x),y:Math.round(q.y)}};
   a.xp=[...(a.xp||[]),...PT(b).map(t=>({pts:t.pts.map(tr),closed:t.closed,w:t.w}))];a.fixed=a.fixed||b.fixed;
@@ -1251,6 +1293,10 @@ function unweld(e){if(!e.xp||!e.xp.length)return;push();const parts=PT(e);e.pts=
 function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
   if(p.b==null&&!els.some(l=>l.t==='link'&&l.fixed&&linkHit(l,{x,y},0))){const h=34*px,w=26*px;ctx.fillStyle='#9aa6b4';ctx.strokeStyle='#5d6a79';ctx.lineWidth=2*px;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-w/2,y+h);ctx.lineTo(x+w/2,y+h);ctx.closePath();ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(x-w*.8,y+h);ctx.lineTo(x+w*.8,y+h);ctx.lineWidth=3*px;ctx.stroke();ctx.lineWidth=1.5*px;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(x+i*w/4,y+h);ctx.lineTo(x+i*w/4-6*px,y+h+7*px);ctx.stroke()}}
+  if(p.b==null&&p.mot){const R=20*px,d=p.mot.dir,ph=p.mot.on?performance.now()/1000*Math.min(6,p.mot.rpm/6)*d:0,a0=-Math.PI*.9+ph,a1=a0+Math.PI*1.4,col='#1f9d55';
+    ctx.strokeStyle=col;ctx.lineWidth=3*px;ctx.beginPath();ctx.arc(x,y,R,a0,a1);ctx.stroke();const ae=d>0?a1:a0,tx=-Math.sin(ae)*d,ty=Math.cos(ae)*d,ex=x+Math.cos(ae)*R,ey=y+Math.sin(ae)*R,nx=Math.cos(ae),ny=Math.sin(ae);
+    ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(ex+tx*9*px,ey+ty*9*px);ctx.lineTo(ex-tx*2*px+nx*6*px,ey-ty*2*px+ny*6*px);ctx.lineTo(ex-tx*2*px-nx*6*px,ey-ty*2*px-ny*6*px);ctx.closePath();ctx.fill();
+    ctx.font=`700 ${12*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('M',x+R+10*px,y-R+2*px);if(p.mot.on)dirty=true}
   ctx.beginPath();ctx.arc(x,y,r+(on?4*px:0),0,TAU);ctx.fillStyle=on?css('--out'):'#fff';ctx.fill();ctx.strokeStyle='#3c4653';ctx.lineWidth=2*px;ctx.stroke();
   ctx.beginPath();ctx.arc(x,y,2.5*px,0,TAU);ctx.fillStyle='#3c4653';ctx.fill();ctx.restore()}
 
@@ -1270,6 +1316,7 @@ function hit(w){const tol=14/view.s;
   for(const e of els)if(e.t==='load'&&Math.abs(w.x-e.x)<boxW(e)/2+tol&&w.y>e.y-tol&&w.y<e.y+20+boxH(e))return{e,k:'el'};
   {const e=sel&&sel.t==='el'&&E(sel.id);if(e&&e.t==='link')for(const t of PT(e))for(const p of t.pts){const q=LW(e,p);if(Math.hypot(w.x-q.x,w.y-q.y)<9/view.s)return{e,k:'link-v',p}}}
   for(const e of els)if(e.t==='pin'){const q=pinA(e);if(Math.hypot(w.x-q.x,w.y-q.y)<tol+6/view.s)return{e,k:'pin'}}
+  for(const e of els)if(e.t==='tie'){if(segD(w,pinA(e),sprB(e))<tol+6/view.s)return{e,k:'jx'}}
   for(const e of els)if(e.t==='spring'){const q=sprState(e);if(segD(w,q.A,q.B)<tol+8/view.s)return{e,k:'jx'}}
   for(const e of els)if(e.t==='slot'){const g=slotG(e);if(segD(w,g.S1,g.S2)<11+tol*.5)return{e,k:'jx'}}
   for(const e of els.slice().reverse())if(e.t==='link'&&linkHit(e,w,tol*.5))return{e,k:'link'};
@@ -1285,7 +1332,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(weldMode!=null){const a=E(weldMode),h=hit(w);if(a&&h&&h.k==='link'&&h.e!==a)weldLinks(a,h.e);else toast('Toca otra pieza rígida (Esc para cancelar)');return}
   if(labelMode){ev.preventDefault();push();const l={t:'label',id:nid++,x:Math.round(w.x),y:Math.round(w.y),text:''};labels.push(l);sel={t:'label',id:l.id};setLabelMode(false);editLabel(l,true);return}
   {const hz=hot.slice().reverse().find(r=>w.x>r.x&&w.x<r.x+r.w&&w.y>r.y&&w.y<r.y+r.h);if(hz){ev.preventDefault();openVal(hz);return}}
-  const h=hit(w);
+  const h=hit(w);sprVel.clear();
   if(!h){drag={t:'pan',p,v:{...view}};sel=null;cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='cable'){sel={t:'cable',id:h.c.id};ui();dirty=true;return}
   if(h.k==='label'){if(sel&&sel.t==='label'&&sel.id===h.e.id&&ev.detail>1){ev.preventDefault();editLabel(h.e);return}sel={t:'label',id:h.e.id};push();drag={t:'move',g:[h.e],w,o:[{x:h.e.x,y:h.e.y}],moved:false};cv.classList.add('dragging');ui();dirty=true;return}
@@ -1354,7 +1401,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
   else if(drag.t==='pin-drag'){const e=drag.e,o=snapL();e.pb={x:Math.round(w.x),y:Math.round(w.y)};const a=E(e.a);if(a&&!mechSettle(linkComp(a)))backL(o);pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
@@ -1489,7 +1536,8 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
       if(!ok){toast(hold>0?'No puede subir más':'No puede bajar más');hold=0}if(t-uiT>120){uiT=t;an=null;ui()}}else{toast(an.msg||'No se puede simular');hold=0}}
   if(fall){fallStep(dt);if(fall&&t-uiT>120){uiT=t;an=null;ui()}}
   else if(!(drag&&drag.t==='move')&&!stroke)settle(dt);
-  if(!drag&&!stroke&&!sprIdle)sprTick();
+  if(!fall&&!drag)motTick(dt);
+  if(!drag&&!stroke&&!sprIdle)sprTick(dt);
   if(dirty){dirty=false;if(!an)analyzeAll();draw()}requestAnimationFrame(frame)}
 
 // al abrir o refrescar la página: lienzo en blanco y modo básico
