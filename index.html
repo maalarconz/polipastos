@@ -1192,9 +1192,15 @@ function linkDims(e){const px=1/view.s,mute=css('--mute');ctx.save();
     for(const p of P){const q=LW(e,p),r=5*px;ctx.fillStyle='#fff';ctx.strokeStyle=css('--out');ctx.lineWidth=2*px;ctx.fillRect(q.x-r,q.y-r,2*r,2*r);ctx.strokeRect(q.x-r,q.y-r,2*r,2*r)}});
   ctx.restore()}
 // fulcros y articulaciones que están sobre un vértice se mueven con él
-function pinsAt(e,p){const r=[];for(const n of els)if(isJ(n)){if(n.a===e.id&&Math.hypot(n.pa.x-p.x,n.pa.y-p.y)<1.5)r.push([n,'pa']);if(n.t!=='slot'&&n.b===e.id&&Math.hypot(n.pb.x-p.x,n.pb.y-p.y)<1.5)r.push([n,'pb'])}return r}
-function moveVerts(e,V,dx,dy){const ps=V.map(p=>pinsAt(e,p));V.forEach((p,i)=>{p.x=Math.round(p.x+dx);p.y=Math.round(p.y+dy);
-  for(const [n,k] of ps[i]){n[k]={x:p.x,y:p.y};if(k==='pa'&&n.b==null&&n.t==='pin'){const q=LW(e,p);n.pb={x:Math.round(q.x),y:Math.round(q.y)}}}})}
+// puntos de unión (fulcros, articulaciones, ranuras, muelles, cables) sobre la pieza: se guardan como posición relativa en su tramo
+// para que sigan sobre la pieza (en el mismo sitio proporcional) cuando se cambian sus medidas o se mueven sus vértices
+function attachRec(e){const R=[];for(const n of els)if(isJ(n)){const ks=[];if(n.a===e.id)ks.push('pa');if(n.b===e.id)ks.push(...(n.t==='slot'?['s1','s2']:['pb']));
+    for(const k of ks){const p=n[k];let best=null;for(const t of PT(e)){const P=t.pts,m=t.closed?P.length:P.length-1;for(let i=0;i<m;i++){const A=P[i],B=P[(i+1)%P.length],dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy||1,L=Math.sqrt(L2),
+        u=Math.max(0,Math.min(1,((p.x-A.x)*dx+(p.y-A.y)*dy)/L2)),dd=Math.hypot(p.x-A.x-u*dx,p.y-A.y-u*dy);if(!best||dd<best.dd)best={dd,A,B,u,off:(-(p.x-A.x)*dy+(p.y-A.y)*dx)/L}}}
+      if(best)R.push({n,k,...best})}}return R}
+function attachApply(e,R){for(const r of R){const{A,B,u,off}=r,dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1,p={x:A.x+u*dx-off*dy/L,y:A.y+u*dy+off*dx/L};
+  r.n[r.k]=p;if(r.k==='pa'&&r.n.t==='pin'&&r.n.b==null){const q=LW(e,p);r.n.pb={x:q.x,y:q.y}}}}
+function moveVerts(e,V,dx,dy){const R=attachRec(e);for(const p of V){p.x=Math.round(p.x+dx);p.y=Math.round(p.y+dy)}attachApply(e,R)}
 function linkSetSeg(e,t,i,L){const P=t.pts,j=(i+1)%P.length,a=P[i],b=P[j],L0=Math.hypot(b.x-a.x,b.y-a.y)||1,d=L-L0,dx=(b.x-a.x)/L0*d,dy=(b.y-a.y)/L0*d,o=snapL(),V=t.closed?[b]:P.slice(j),V0=V.map(p=>({...p}));
   moveVerts(e,V,dx,dy);if(!mechSettle(linkComp(e))){backL(o);V.forEach((p,k)=>moveVerts(e,[p],V0[k].x-p.x,V0[k].y-p.y));toast('Con esa medida el mecanismo no se puede montar')}pinSync()}
 // cambia el ángulo del vértice i girando el tramo siguiente (y, en una barra, todo lo que viene después)
@@ -1338,7 +1344,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='label'){if(sel&&sel.t==='label'&&sel.id===h.e.id&&ev.detail>1){ev.preventDefault();editLabel(h.e);return}sel={t:'label',id:h.e.id};push();drag={t:'move',g:[h.e],w,o:[{x:h.e.x,y:h.e.y}],moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   sel={t:'el',id:h.e.id};
   if(h.k==='pin'){if(h.e.b==null){push();drag={t:'pin-drag',e:h.e,moved:false};cv.classList.add('dragging')}ui();dirty=true;return}
-  if(h.k==='jx'){ui();dirty=true;return}
+  if(h.k==='jx'){if(h.e.t==='slot'){push();drag={t:'slot-drag',e:h.e,last:w,moved:false};cv.classList.add('dragging')}ui();dirty=true;return}
   if(h.k==='link-v'){push();drag={t:'link-v',e:h.e,p:h.p,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='link'){push();drag={t:'link-drag',e:h.e,g:LL(h.e,w),last:w,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
@@ -1398,10 +1404,15 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
   else if(drag.t==='link-drag'){const e=drag.e;if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='link-v'){const e=drag.e,q=LL(e,w),o=snapL(),old={x:drag.p.x,y:drag.p.y};moveVerts(e,[drag.p],Math.round(q.x)-drag.p.x,Math.round(q.y)-drag.p.y);
     if(!mechSettle(linkComp(e))){backL(o);moveVerts(e,[drag.p],old.x-drag.p.x,old.y-drag.p.y)}pinSync();drag.moved=true;dirty=true}
+  else if(drag.t==='slot-drag'){const q=drag.e,a=E(q.a),dx=w.x-drag.last.x,dy=w.y-drag.last.y;
+    if(q.b==null){const o=snapL(),s1={...q.s1},s2={...q.s2};q.s1={x:s1.x+dx,y:s1.y+dy};q.s2={x:s2.x+dx,y:s2.y+dy};
+      if(a){const V=linkComp(a);if(V.every(x=>!x.fixed)&&!els.some(n=>n.t==='pin'&&n.b==null&&V.some(x=>x.id===n.a)))for(const x of V){x.x+=dx;x.y+=dy}if(!mechSettle(V)){backL(o);q.s1=s1;q.s2=s2}}}
+    else{const b=E(q.b);if(b)mechDrag(b,LL(b,drag.last),w)}
+    pinSync();drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='pin-drag'){const e=drag.e,o=snapL();e.pb={x:Math.round(w.x),y:Math.round(w.y)};const a=E(e.a);if(a&&!mechSettle(linkComp(a)))backL(o);pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='slot-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
@@ -1548,7 +1559,7 @@ refresh();
   for(const u of ['ejercicios/'+encodeURIComponent(n)+'.json']){try{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)continue;const t=await r.text();JSON.parse(t);load(t);undoStack.length=0;fit();toast('Ejercicio «'+n+'» cargado');return}catch(e){}}
   toast('No se encontró el ejercicio «'+n+'»')})();
 resize();ui();requestAnimationFrame(frame);
-if(location.hash==='#test')window.__t={toS,hot,LW,get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
+if(location.hash==='#test')window.__t={toS,hot,LW,get drag(){return drag},get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
 }
 </script>
 </body>
