@@ -920,6 +920,9 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     g.appendChild(btn('Eliminar cuerda','',delSel));body.appendChild(g);return}
   $('selName').textContent=(e.t==='pulley'?(e.fixed?'Polea fija ':'Polea móvil '):e.t==='load'?'Carga ':e.t==='winch'?(e.r2>0?'Torno diferencial ':'Torno '):e.t==='hand'||e.t==='bar'||e.t==='incline'||e.t==='lever'?'':'')+nm.get(e.id);
   if(e.t==='link'){
+    {const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Sujeta a la gravedad';const cb=m.querySelector('input');cb.checked=!!e.grav;
+      cb.onchange=()=>{push();e.grav=cb.checked;refresh();selPanel(names())};body.appendChild(m);
+      if(e.grav)body.appendChild(field('Masa (kg)',+linkMass(e).m.toFixed(2),.01,1000,.1,v=>{e.m=Math.max(.01,v)}))}
     if(PT(e).some(t=>!t.closed))body.appendChild(field('Grosor (mm)',e.w||24,4,120,1,v=>{e.w=Math.max(2,v);for(const t of e.xp||[])if(!t.closed)t.w=e.w}));
     const r1=document.createElement('div');r1.className='row';r1.style.flexWrap='wrap';
     r1.appendChild(btn('+ Fulcro / articulación','',()=>setPinMode(true)));
@@ -1169,7 +1172,10 @@ function drawLink(e,on){const px=1/view.s,fx=e.fixed,c1=fx?'#c3ccd6':'#e8c88e',c
   for(const t of parts)if(!t.closed){path(t);ctx.strokeStyle=c1;ctx.lineWidth=t.w||24;ctx.stroke()}
   // soldaduras: un pequeño cordón donde se tocan las partes
   if(parts.length>1)for(const t of parts.slice(1)){const k=weldSpot(e,t);if(k){const q=LW(e,k);ctx.fillStyle=c2;for(let i=-1;i<=1;i++){ctx.beginPath();ctx.arc(q.x+i*5*px,q.y,3*px,0,TAU);ctx.fill()}}}
-  ctx.restore();if(on&&!fall)linkDims(e)}
+  ctx.restore();
+  if(e.grav&&!noVec){const c=LW(e,linkCOM(e)),m=linkMass(e).m,L=Math.max(30,Math.min(120,20+m*G*.5))*px,col=css('--weight');arrowW(c.x,c.y,0,L,col,3);ctx.beginPath();ctx.arc(c.x,c.y,4*px,0,TAU);ctx.fillStyle=col;ctx.fill();
+    if(!noVals){ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=col;ctx.fillText('P = '+nf(m*G,1)+' N',c.x+8*px,c.y+L*.6)}}
+  if(on&&!fall)linkDims(e)}
 // punto de soldadura: vértice de la parte t más cercano a las otras partes
 function weldSpot(e,t){let b=null,d=1e9;for(const p of t.pts)for(const o of PT(e))if(o.pts!==t.pts){const n=o.closed?o.pts.length:o.pts.length-1;for(let i=0;i<n;i++){const x=segD(p,o.pts[i],o.pts[(i+1)%o.pts.length]);if(x<d){d=x;b=p}}}return d<60?b:null}
 // vértices (cuadraditos arrastrables) y cotas editables de cada tramo de la pieza seleccionada
@@ -1247,21 +1253,36 @@ function jEnd(st){const a=st[0],b=st.at(-1);if(!shiftK)return b;const d=Math.hyp
 let sprIdle=false,sprMoved=false,sprVel=new Map(),sprFail=0;
 function linkMass(e){let A=0,R2=0,N=0;for(const t of PT(e)){const P=t.pts;if(t.closed){let a=0;for(let i=0,j=P.length-1;i<P.length;j=i++)a+=P[j].x*P[i].y-P[i].x*P[j].y;A+=Math.abs(a)/2}
     else for(let i=1;i<P.length;i++)A+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);for(const p of P){R2+=p.x*p.x+p.y*p.y;N++}}
-  const m=Math.max(.05,A*10*7.85e-6);return{m,I:m*Math.max(100,R2/Math.max(1,N)/3)}}
+  const m=e.m>0?e.m:Math.max(.05,A*10*7.85e-6);return{m,I:m*Math.max(100,R2/Math.max(1,N)/3)}}
+const massAuto=e=>{const k=e.m;e.m=0;const r=linkMass(e).m;e.m=k;return r};
+// centro de masas (local) de la pieza: área de las placas y longitud de las barras
+function linkCOM(e){let sx=0,sy=0,sw=0;for(const t of PT(e)){const P=t.pts;if(t.closed){let a=0,cx=0,cy=0;for(let i=0,j=P.length-1;i<P.length;j=i++){const c=P[j].x*P[i].y-P[i].x*P[j].y;a+=c;cx+=(P[j].x+P[i].x)*c;cy+=(P[j].y+P[i].y)*c}
+      if(Math.abs(a)>1){const A=Math.abs(a)/2;sx+=cx/(3*a)*A;sy+=cy/(3*a)*A;sw+=A}}
+    else for(let i=1;i<P.length;i++){const L=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);sx+=(P[i].x+P[i-1].x)/2*L;sy+=(P[i].y+P[i-1].y)/2*L;sw+=L}}
+  return sw?{x:sx/sw,y:sy/sw}:{x:0,y:0}}
 const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.on);
-function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a));const done=msg=>{sprIdle=true;sprVel.clear();sprFail=0;if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg)toast(msg)}};if(!S0.length)return done();
-  const V=[...new Set(S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean).flatMap(linkComp)))].filter(x=>!x.fixed&&!motDriven(x));if(!V.length)return done();
-  const S=mechSys(V),n=V.length*3,En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0),M=V.flatMap(e=>{const k=linkMass(e);return[k.m,k.m,k.I/RA/RA]});
-  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=4,h=Math.min(.05,dt||.016)/sub;
+const floorPen=V=>{let m=0;for(const e of V)if(e.grav)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
+let sprFailM=new Map();
+function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg)toast(msg)}};if(!S0.length&&!Gp.length)return done();
+  const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp].flatMap(linkComp))].filter(x=>!x.fixed&&!motDriven(x));if(!all.length)return done();
+  // cada grupo de piezas unidas se mueve por su cuenta (una pieza apoyada en el suelo no frena a otra que oscila)
+  const groups=[],seen=new Set();for(const e of all){if(seen.has(e.id))continue;const C=linkComp(e).filter(x=>all.includes(x));C.forEach(x=>seen.add(x.id));groups.push(C)}
+  let moving=false,msg='';for(const V of groups){const r=dynGroup(V,S0.filter(q=>V.some(x=>x.id===q.a||x.id===q.b)),dt);if(r===true)moving=true;else if(r)msg=r}
+  pinSync();dirty=true;if(!moving)done(msg)}
+// un paso de la dinámica de un grupo: true = sigue moviéndose; '' = en reposo; texto = parado en un tope
+function dynGroup(V,S0,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m:linkMass(e).m,c:linkCOM(e)}));if(!GV.length&&!S0.length)return'';
+  const S=mechSys(V),n=V.length*3,En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0)-GV.reduce((s,g)=>s+g.m*G*LW(g.e,g.c).y,0),M=V.flatMap(e=>{const k=linkMass(e);return[k.m,k.m,k.I/RA/RA]});
+  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=4,h=Math.min(.05,dt||.016)/sub;let res=true;
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
-    const gm=Math.max(...g.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(gm<.05&&vm<2){pinSync();dirty=true;return done()}
+    const gm=Math.max(...g.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(gm<.05&&vm<2){res='';break}
     const damp=Math.exp(-2.2*h);for(let j=0;j<n;j++)v[j]=(v[j]-g[j]/M[j]*1000*h)*damp;
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
-    const o=snapL();let d=t;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...t],0)}
-    let ok=!!d;if(ok){S.mv(d);ok=!S.n||(mechProject(S)&&S.ok())}
-    if(!ok){backL(o);v.fill(0);if(++sprFail>3){pinSync();dirty=true;return done(S0.some(q=>Math.abs(sprState(q).dx)>.5)?'El muelle no puede seguir: ha llegado a un tope':'')}break}
-    sprFail=0;V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true}
-  V.forEach((e,i)=>sprVel.set(e.id,v.slice(3*i,3*i+3)));pinSync();dirty=true}
+    const o=snapL(),pen0=Math.max(.5,floorPen(V));let ok=false;
+    for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts],0)}
+      if(!d)break;S.mv(d);ok=(!S.n||(mechProject(S)&&S.ok()))&&floorPen(V)<=pen0+1e-6;if(ok)break;backL(o)}
+    if(!ok){backL(o);v.fill(0);const f=(sprFailM.get(key)||0)+1;sprFailM.set(key,f);if(f>3)res=floorPen(V)>-8?'La pieza ha llegado al suelo':S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
+    sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true}
+  V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
 function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;any=true;
     const th=p.mot.dir*p.mot.rpm*TAU/60*dt,n=Math.ceil(Math.abs(th)/(Math.PI/90))||1;
