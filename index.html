@@ -1320,8 +1320,9 @@ function ignInit(){ovIgn=new Set();const L=els.filter(e=>e.t==='link');for(let i
 // parejas de piezas que se están tocando ahora (al menos una puede moverse)
 function contactPairs(){const L=els.filter(e=>e.t==='link'),Gm=new Map(L.map(e=>[e.id,cGeom(e)])),Bx=new Map(L.map(e=>[e.id,cBox(Gm.get(e.id))])),P=[];
   for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(A.fixed&&B.fixed)continue;const a=Bx.get(A.id),b=Bx.get(B.id);
-    const k=pk(A.id,B.id);if(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0){ovIgn.delete(k);continue}if(joined(A,B))continue;
-    const ov=overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ov&&(edOn(A.id)||edOn(B.id)))ovIgn.add(k);if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}if(ov)P.push([A,B])}return{P,Gm}}
+    // margen: las piezas que están a punto de tocarse ya entran en el cálculo (si no, en un fotograma se meten mucho una en otra y salen disparadas)
+    const k=pk(A.id,B.id),mg=40;if(a.x1+mg<b.x0||b.x1+mg<a.x0||a.y1+mg<b.y0||b.y1+mg<a.y0){ovIgn.delete(k);continue}if(joined(A,B))continue;
+    const ov=!(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0)&&overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ov&&(edOn(A.id)||edOn(B.id)))ovIgn.add(k);if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}P.push([A,B])}return{P,Gm}}
 // ¿alguna de las piezas V se mete en una pieza fija? (los motores y el arrastre no pueden atravesarlas)
 function hitsFixed(V){if(V.some(x=>edOn(x.id)))return false;const F=els.filter(f=>f.t==='link'&&f.fixed);for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
 const floorPen=V=>{let m=0;for(const e of V)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
@@ -1348,23 +1349,27 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
   const velAt=(i,p)=>{if(i==null)return{x:0,y:0};const e=V[i],w=v[3*i+2]/RA;return{x:v[3*i]-w*(p.y-e.y),y:v[3*i+1]+w*(p.x-e.x)}};
   // masa efectiva de la pieza i en el punto s según la dirección n (incluye el giro), repartida entre los puntos que tocan a la vez
   // (así la rigidez total del choque no depende de cuántos puntos se toquen y el cálculo no se desboca)
-  let CN=[];const mpt=(i,s,c)=>{if(i==null)return Infinity;const e=V[i],rn=(s.x-e.x)*c.ny-(s.y-e.y)*c.nx;return 1/(1/MS[i].m+rn*rn/MS[i].I)/Math.max(1,CN[i]||0)};
+  let CN=[];const mpt=(i,s,c,one)=>{if(i==null)return Infinity;const e=V[i],rn=(s.x-e.x)*c.ny-(s.y-e.y)*c.nx;return 1/(1/MS[i].m+rn*rn/MS[i].I)/(one?1:Math.max(1,CN[i]||0))};
   const contact=(F,s,iA,iB,mA,mB,c)=>{const sa=mpt(iA,s,c),sb=mpt(iB,s,c),k=WC*WC*Math.min(sa,sb)/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
     const meff=isFinite(sa)&&isFinite(sb)?sa*sb/(sa+sb):Math.min(sa,sb),cap=meff/1000/h,
       dmp=Math.sign(vn)*Math.min(2*ZETA*Math.sqrt(k*1000*meff)/1000*Math.abs(vn),cap*Math.abs(vn)),Fn=Math.max(0,k*c.d-dmp),
-      ft=vt>1e-6?Math.min(MU*Fn,cap*vt)/vt:0;// rozamiento: como mucho frena el deslizamiento en este paso (así puede quedarse quieta sin temblar)
-    const fx=Fn*c.nx-ft*tx,fy=Fn*c.ny-ft*ty;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);return Fn>0};
+      fx=Fn*c.nx,fy=Fn*c.ny;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);if(Fn>0)FR.push({s,iA,iB,Fn,nx:c.nx,ny:c.ny});return Fn>0};
+  // rozamiento como impulso después de mover las velocidades: frena el deslizamiento como mucho hasta pararlo (rozamiento estático: no se arrastra poco a poco por una rampa)
+  let FR=[];const addJ=(i,p,jx,jy)=>{if(i==null)return;const e=V[i];v[3*i]+=jx*1000/MS[i].m;v[3*i+1]+=jy*1000/MS[i].m;v[3*i+2]+=((p.x-e.x)*jy-(p.y-e.y)*jx)*RA/MS[i].I*1000};
+  const friction=()=>{for(const q of FR){const va=velAt(q.iA,q.s),vb=velAt(q.iB,q.s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*q.nx+ry*q.ny,tx=rx-vn*q.nx,ty=ry-vn*q.ny,vt=Math.hypot(tx,ty);if(vt<1e-6)continue;
+      const ux=tx/vt,uy=ty/vt,ta=mpt(q.iA,q.s,{nx:ux,ny:uy},1),tb=mpt(q.iB,q.s,{nx:ux,ny:uy},1),mt=isFinite(ta)&&isFinite(tb)?ta*tb/(ta+tb):Math.min(ta,tb),J=Math.min(MU*q.Fn*h,vt*mt/1000);
+      addJ(q.iA,q.s,-J*ux,-J*uy);addJ(q.iB,q.s,J*ux,J*uy)}};
   const cForces=()=>{const F=new Array(n).fill(0),L=[];
     for(const [A,B] of CP){const iA=idx.get(A.id),iB=idx.get(B.id),GA=cGeom(A),GB=cGeom(B);
       for(const p of cSamp(GA)){const c=cDepth(p,GB);if(c)L.push([p,iA,iB,c])}
       for(const p of cSamp(GB)){const c=cDepth(p,GA);if(c)L.push([p,iB,iA,c])}}
     V.forEach((e,i)=>{for(const p of cSamp(cGeom(e))){const d=p.y+p.r-FLOOR;if(d>0)L.push([p,i,null,{d,nx:0,ny:-1}])}});
-    CN=new Array(V.length).fill(0);for(const [,a,b] of L){if(a!=null)CN[a]++;if(b!=null)CN[b]++}
+    FR=[];CN=new Array(V.length).fill(0);for(const [,a,b] of L){if(a!=null)CN[a]++;if(b!=null)CN[b]++}
     let any=false;for(const [p,a,b,c] of L)if(contact(F,p,a,b,0,0,c))any=true;return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
     const {F,any}=cForces(),f=g.map((x,j)=>F[j]+XF[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
     // amortiguación: fuerte en las piezas que tocan algo (se asientan sin temblar), moderada en el aire (muelles y péndulos se calman en pocos segundos)
-    const dA=Math.exp(-6*h),dF=Math.exp(-3*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*(CN[(j/3)|0]?dA:dF);
+    const dA=Math.exp(-6*h),dF=Math.exp(-3*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*(CN[(j/3)|0]?dA:dF);friction();
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
     const o=snapL();let ok=false;
     // proyección sobre las uniones ponderada con la masa (si no, con varias fuerzas el equilibrio sale desplazado)
@@ -1510,12 +1515,16 @@ function ropeEnd(c){const a=E(c.n[0].e),z=E(c.n[c.n.length-1].e),dr=(e,n)=>e&&(e
 const linkDrv=M=>M.ds.find(d=>d.e.t==='link');let ropeCtx=new Map();
 function ropeMechs(){return mechs().filter(M=>linkDrv(M)&&M.ds.length===1)}
 // fuerza que la cuerda hace sobre cada pieza (N, hacia la cuerda) en el punto donde está enganchada
-function ropePulls(){const R=[];for(const M of ropeMechs()){const D=linkDrv(M),a=analyze(M);if(!a.ok||!(a.F>0))continue;const u=handDir(D.e);if(!u)continue;
+function ropePulls(){const R=[];for(const M of ropeMechs()){if(ropeSlack(M))continue;const D=linkDrv(M),a=analyze(M);if(!a.ok||!(a.F>0))continue;const u=handDir(D.e);if(!u)continue;
     const c=u.c,p=path(c),g=c.n[0].e===D.e.id?p.g[0]:p.g[p.g.length-1];R.push({e:D.e,p:{x:g.x,y:g.y},fx:-u.x*a.F,fy:-u.y*a.F,F:a.F})}return R}
 // las cargas y poleas siguen a la pieza (la cuerda no cambia de longitud); false si alguna no puede (tope)
 function ropeFollow(){for(const M of ropeMechs()){const rows=M.cs.filter(c=>path(c));let C=ropeCtx.get(M.key);if(!C||C.rows.length!==rows.length){C={rows,L0:rows.map(clen)};ropeCtx.set(M.key,C)}
-    if(!M.B.length)continue;const h0=minHookSeg(),b0=boxPen();if(!newtonY(M.B,rows,C.L0)){return false}const h1=minHookSeg();
-    if(!bounds({B:M.B,D:{t:'-',e:{}}})||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||boxPen()>Math.max(0,b0+.01))return false}return true}
+    if(!M.B.length)continue;const h0=minHookSeg(),b0=boxPen(),q=snap(),back=()=>{for(const e of els){const o=q.get(e.id);if(o&&e.t!=='link'){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}};
+    let ok=newtonY(M.B,rows,C.L0);const h1=ok?minHookSeg():0;
+    if(!ok||!bounds({B:M.B,D:{t:'-',e:{}}})||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||boxPen()>Math.max(0,b0+.01)){back();
+      // la carga ya está apoyada (en el suelo o en un tope) y la pieza sube: la cuerda queda floja
+      if(!rows.every((c,i)=>clen(c)<=C.L0[i]+.5))return false}}return true}
+const ropeSlack=M=>{const C=ropeCtx.get(M.key);return!!C&&C.rows.some((c,i)=>clen(c)<C.L0[i]-1)}
 function ropeSync(){const keep=new Set();
   for(const c of cables){const r=ropeEnd(c);if(!r)continue;const p=path(c);if(!p)continue;if(c.L==null)c.L=Math.round(p.len);
     const S=r.i===0?p.segs[0]:p.segs[p.segs.length-1],an=r.i===0?S.p2:S.p1,lp=c.n[r.i].lp||{x:0,y:0},sl=Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y);
