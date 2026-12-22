@@ -435,7 +435,7 @@ const save=()=>JSON.stringify({els,cables,nid,labels});
 function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();refresh()}
 function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
-function refresh(){dirty=true;sprIdle=false;an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
+function refresh(){dirty=true;sprIdle=false;sprSleep.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
 function add(o){o.id=nid++;if(o.t==='pulley'&&o.grp==null)o.grp=o.id;els.push(o);return o}
 function centerW(){return{x:(W/2-view.x)/view.s,y:(H/2-view.y)/view.s}}
 function addPiece(t){push();endSim();const c=centerW(),x=Math.round(c.x/10)*10;let e;
@@ -929,7 +929,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       if(e.grav)body.appendChild(field('Masa (kg)',+linkMass(e).m.toFixed(2),.01,1000,.1,v=>{e.m=Math.max(.01,v)}))}
     if(PT(e).some(t=>!t.closed))body.appendChild(field('Grosor (mm)',e.w||24,4,120,1,v=>{e.w=Math.max(2,v);for(const t of e.xp||[])if(!t.closed)t.w=e.w}));
     if(!e.circ){const b=btn('◯ Redondear','',()=>roundLink(e));b.style.width='100%';body.appendChild(b)}
-    {const b=btn('✎ Modo edición (medidas y vértices)','',()=>{editId=editId===e.id?null:e.id;dirty=true;selPanel(names())});b.setAttribute('aria-pressed',editId===e.id);b.style.width='100%';body.appendChild(b)}
+    {const b=btn('✎ Modo edición (medidas y vértices)','',()=>{editId=editId===e.id?null:e.id;dirty=true;sprIdle=false;sprSleep.clear();selPanel(names())});b.setAttribute('aria-pressed',editId===e.id);b.style.width='100%';body.appendChild(b)}
     const r1=document.createElement('div');r1.className='row';r1.style.flexWrap='wrap';
     r1.appendChild(btn('+ Fulcro / articulación','',()=>setPinMode(true)));
     r1.appendChild(btn('+ Ranura guiada','',()=>{setJMode('slot',e.id);toast('Traza la ranura arrastrando junto al punto de la pieza que debe deslizar (sobre otra pieza o en el fondo, fija); con Mayúsculas, recta a 15°')}));
@@ -1108,6 +1108,8 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
 /* ---------- mecanismos: piezas rígidas dibujadas a mano, fulcros y uniones ----------
    pieza: {t:'link',x,y,ang,pts:[{x,y}] (locales), closed (placa) o barra de grosor w, fixed (no se mueve)}
    unión: {t:'pin',a,pa (local en a),b,pb (local en b)}; fulcro: b=null y pb = punto fijo del mundo. x,y = posición en el mundo */
+// pieza en modo edición (y seleccionada): no choca ni cae, para poder colocarla encima de otra y articularlas
+const edOn=id=>editId!=null&&id===editId&&sel&&sel.id===editId;
 let editId=null,circMode=false,linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
 // uniones entre piezas: fulcro/articulación (pin), ranura guiada (slot) y muelle (spring); todas con a, pa (punto local en la pieza a)
 const JT=new Set(['pin','slot','spring','tie']),isJ=e=>JT.has(e.t);
@@ -1277,7 +1279,7 @@ function drawSpring(q,on){const px=1/view.s,{A,B,L,dx,F}=sprState(q);if(L<1)retu
 // extremo de una ranura o un muelle: con Mayúsculas, en ángulos de 15°
 function jEnd(st){const a=st[0],b=st.at(-1);if(!shiftK)return b;const d=Math.hypot(b.x-a.x,b.y-a.y),g=Math.round(Math.atan2(b.y-a.y,b.x-a.x)/(Math.PI/12))*Math.PI/12;return{x:a.x+d*Math.cos(g),y:a.y+d*Math.sin(g)}}
 // los muelles tiran o empujan: al soltar, las piezas se aceleran según su masa (acero de 10 mm de espesor), rebotan y se amortiguan; uniones, ranuras, cables y topes se respetan
-let sprIdle=false,sprMoved=false,sprVel=new Map(),sprFail=0;
+let sprSleep=new Set(),sprIdle=false,sprMoved=false,sprVel=new Map(),sprFail=0;
 function linkMass(e){let A=0,R2=0,N=0;for(const t of PT(e)){const P=t.pts;if(t.closed){let a=0;for(let i=0,j=P.length-1;i<P.length;j=i++)a+=P[j].x*P[i].y-P[i].x*P[j].y;A+=Math.abs(a)/2}
     else for(let i=1;i<P.length;i++)A+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);for(const p of P){R2+=p.x*p.x+p.y*p.y;N++}}
   const m=e.m>0?e.m:Math.max(.05,A*10*7.85e-6);return{m,I:m*Math.max(100,R2/Math.max(1,N)/3)}}
@@ -1291,7 +1293,7 @@ const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.
 // pieza que se está arrastrando: mientras la sujetas no se mueve por sí sola, pero el resto (gravedad, muelles) sigue actuando
 const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
 /* ---------- choques entre piezas y con el suelo (fuerzas de contacto tipo muelle muy rígido, con amortiguación y rozamiento) ---------- */
-const MU=.6,ZETA=.7,WC=300;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
+const MU=.6,ZETA=1,WC=300;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
 function cGeom(e){return PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}))}
 function cBox(Gm){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of Gm)for(const p of g.W){x0=Math.min(x0,p.x-g.r);y0=Math.min(y0,p.y-g.r);x1=Math.max(x1,p.x+g.r);y1=Math.max(y1,p.y+g.r)}return{x0,y0,x1,y1}}
 function cSamp(Gm){const S=[];for(const g of Gm){const W=g.W,n=g.closed?W.length:W.length-1,sp=g.closed?30:Math.max(10,g.r*1.2);
@@ -1315,20 +1317,20 @@ function ignInit(){ovIgn=new Set();const L=els.filter(e=>e.t==='link');for(let i
 function contactPairs(){const L=els.filter(e=>e.t==='link'),Gm=new Map(L.map(e=>[e.id,cGeom(e)])),Bx=new Map(L.map(e=>[e.id,cBox(Gm.get(e.id))])),P=[];
   for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(A.fixed&&B.fixed)continue;const a=Bx.get(A.id),b=Bx.get(B.id);
     const k=pk(A.id,B.id);if(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0){ovIgn.delete(k);continue}if(joined(A,B))continue;
-    const ov=overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}if(ov)P.push([A,B])}return{P,Gm}}
+    const ov=overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ov&&(edOn(A.id)||edOn(B.id)))ovIgn.add(k);if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}if(ov)P.push([A,B])}return{P,Gm}}
 // ¿alguna de las piezas V se mete en una pieza fija? (los motores y el arrastre no pueden atravesarlas)
-function hitsFixed(V){const F=els.filter(f=>f.t==='link'&&f.fixed);for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
+function hitsFixed(V){if(V.some(x=>edOn(x.id)))return false;const F=els.filter(f=>f.t==='link'&&f.fixed);for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
 const floorPen=V=>{let m=0;for(const e of V)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
 let sprFailM=new Map();
 function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};
-  const free=x=>!x.fixed&&!motDriven(x)&&x!==dragLink(),{P:CP,Gm}=contactPairs(),Cp=CP.flatMap(([a,b])=>[a,b]).filter(free);
+  const free=x=>!x.fixed&&!motDriven(x)&&x!==dragLink()&&!edOn(x.id),{P:CP,Gm}=contactPairs(),Cp=CP.flatMap(([a,b])=>[a,b]).filter(free);
   if(!S0.length&&!Gp.length&&!Cp.length)return done();
   const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp,...Cp].flatMap(linkComp))].filter(free);if(!all.length)return done();
   // grupos: piezas unidas entre sí o que se están tocando se mueven juntas; cada grupo, por su cuenta
   const par=new Map(all.map(e=>[e.id,e.id])),fd=x=>{while(par.get(x)!==x)x=par.get(x);return x},un=(a,b)=>{if(par.has(a)&&par.has(b))par.set(fd(a),fd(b))};
   for(const e of all)for(const c of linkComp(e))un(e.id,c.id);for(const [a,b] of CP)un(a.id,b.id);
   const gm=new Map();for(const e of all){const r=fd(e.id);if(!gm.has(r))gm.set(r,[]);gm.get(r).push(e)}
-  let moving=false,msg='';for(const V of gm.values()){const ids=new Set(V.map(e=>e.id));const r=dynGroup(V,S0.filter(q=>ids.has(q.a)||ids.has(q.b)),CP.filter(([a,b])=>ids.has(a.id)||ids.has(b.id)),dt);if(r===true)moving=true;else if(r)msg=r}
+  let moving=false,msg='';for(const V of gm.values()){const ids=new Set(V.map(e=>e.id)),gk=[...ids].sort().join(',');if(sprSleep.has(gk))continue;window.__dg=gk;const r=dynGroup(V,S0.filter(q=>ids.has(q.a)||ids.has(q.b)),CP.filter(([a,b])=>ids.has(a.id)||ids.has(b.id)),dt);if(r===true)moving=true;else{sprSleep.add(gk);if(r)msg=r}}
   pinSync();dirty=true;if(!moving)done(msg)}
 // un paso de la dinámica de un grupo: true = sigue moviéndose; '' = en reposo; texto = parado en un tope
 function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m:linkMass(e).m,c:linkCOM(e)}));
@@ -1342,7 +1344,7 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
   // (así la rigidez total del choque no depende de cuántos puntos se toquen y el cálculo no se desboca)
   let CN=[];const mpt=(i,s,c)=>{if(i==null)return Infinity;const e=V[i],rn=(s.x-e.x)*c.ny-(s.y-e.y)*c.nx;return 1/(1/MS[i].m+rn*rn/MS[i].I)/Math.max(1,CN[i]||0)};
   const contact=(F,s,iA,iB,mA,mB,c)=>{const sa=mpt(iA,s,c),sb=mpt(iB,s,c),k=WC*WC*Math.min(sa,sb)/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
-    const meff=isFinite(sa)&&isFinite(sb)?sa*sb/(sa+sb):Math.min(sa,sb),cap=meff/1000/h*.5,
+    const meff=isFinite(sa)&&isFinite(sb)?sa*sb/(sa+sb):Math.min(sa,sb),cap=meff/1000/h,
       dmp=Math.sign(vn)*Math.min(2*ZETA*Math.sqrt(k*1000*meff)/1000*Math.abs(vn),cap*Math.abs(vn)),Fn=Math.max(0,k*c.d-dmp),
       ft=vt>1e-6?Math.min(MU*Fn,cap*vt)/vt:0;// rozamiento: como mucho frena el deslizamiento en este paso (así puede quedarse quieta sin temblar)
     const fx=Fn*c.nx-ft*tx,fy=Fn*c.ny-ft*ty;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);return Fn>0};
@@ -1355,7 +1357,8 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
     let any=false;for(const [p,a,b,c] of L)if(contact(F,p,a,b,0,0,c))any=true;return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
     const {F,any}=cForces(),f=g.map((x,j)=>F[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
-    const damp=Math.exp(-(any?6:2.2)*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*damp;
+    // amortiguación: fuerte en las piezas que tocan algo (se asientan sin temblar), moderada en el aire (muelles y péndulos se calman en pocos segundos)
+    const dA=Math.exp(-6*h),dF=Math.exp(-3*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*(CN[(j/3)|0]?dA:dF);
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
     const o=snapL();let ok=false;
     for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts],0)}
@@ -1363,7 +1366,10 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
     if(!ok){backL(o);v.fill(0);const fc=(sprFailM.get(key)||0)+1;sprFailM.set(key,fc);if(fc>3)res=S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
     sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true;
     // en reposo (apoyada en un fulcro, colgando de un cable, sobre el suelo u otra pieza): casi no se mueve durante un rato
-    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<4?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>60){res='';break}}
+    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<4?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>60){res='';break}
+    // quieta: en 0,3 s ninguna pieza se ha desplazado más de medio milímetro (aunque tiemble un poco por los choques)
+    const pk2='p'+key;let W=sprFailM.get(pk2);const far=!W||V.some(e=>{const q=W.ref.get(e.id);return !q||Math.abs(e.x-q.x)>2.5||Math.abs(e.y-q.y)>2.5||Math.abs((e.ang||0)-(q.ang||0))>.01});
+    if(far){W={ref:snapL(),t:0};sprFailM.set(pk2,W)}else{W.t+=h;if(W.t>.3){res='';break}}}
   V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
 function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;
@@ -1374,7 +1380,7 @@ function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&
       const V=linkComp(a).filter(x=>!x.fixed&&x!==a&&!motDriven(x));let ok=true;if(V.length){const S=mechSys(V);ok=mechProject(S)&&S.ok()}
       if(ok){const S2=mechSys([a,...V]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()&&!hitsFixed([a,...V])}
       if(!ok){backL(o);if(p.mot.type==='servo'){p.mot.deg=Math.round(-((a.ang||0)-p.mot.ref)*180/Math.PI);toast('El servomotor no puede llegar: el mecanismo ha llegado a un tope')}else{p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope')}ui();break}}}
-  if(any){pinSync();sprIdle=false;dirty=true;const sc=$('servoCur'),pn=sel&&E(sel.id);if(sc&&pn&&pn.mot&&pn.mot.type==='servo'&&E(pn.a)){const c=-((E(pn.a).ang||0)-pn.mot.ref)*180/Math.PI;sc.textContent=nf(Math.abs(c)<.05?0:c,1)}}return any}
+  if(any){pinSync();sprIdle=false;sprSleep.clear();dirty=true;const sc=$('servoCur'),pn=sel&&E(sel.id);if(sc&&pn&&pn.mot&&pn.mot.type==='servo'&&E(pn.a)){const c=-((E(pn.a).ang||0)-pn.mot.ref)*180/Math.PI;sc.textContent=nf(Math.abs(c)<.05?0:c,1)}}return any}
 // cable entre dos piezas (o una pieza y un punto fijo): no se puede estirar más de su longitud L, pero puede quedar flojo
 const tieLen=q=>{const A=pinA(q),B=sprB(q);return Math.hypot(B.x-A.x,B.y-A.y)};
 function finishTie(a0,p1,p2){if(Math.hypot(p2.x-p1.x,p2.y-p1.y)<30){toast('Arrastra desde la pieza hasta el otro extremo del cable');return}
@@ -1523,7 +1529,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;let blocked=false;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i})){blocked=true;break}
     // si la carga ya no puede subir más, la mano no se atasca: gira alrededor de la polea con la cuerda tensa (sin cambiar su longitud)
     if(blocked){const T=tetherK(h);if(T.length){const ox=h.x,oy=h.y;h.x=tx;h.y=ty;tether(h,T);if(minSeg()<4||h.y<20||h.y>FLOOR||T.some(t=>Math.abs(clen(t.c)-t.L0)>1)){h.x=ox;h.y=oy}dirty=true}}an=null}
-  else if(drag.t==='link-drag'){const e=drag.e,o0=snapL();sprIdle=false;sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);if(hitsFixed(linkComp(e))){backL(o0);pinSync()}drag.last=w;drag.moved=true;dirty=true}
+  else if(drag.t==='link-drag'){const e=drag.e,o0=snapL();sprIdle=false;sprSleep.clear();sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);if(hitsFixed(linkComp(e))){backL(o0);pinSync()}drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='link-v'){const e=drag.e,q=LL(e,w),o=snapL(),old={x:drag.p.x,y:drag.p.y};moveVerts(e,[drag.p],Math.round(q.x)-drag.p.x,Math.round(q.y)-drag.p.y);
     if(!mechSettle(linkComp(e))){backL(o);moveVerts(e,[drag.p],old.x-drag.p.x,old.y-drag.p.y)}pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='slot-drag'){const q=drag.e,a=E(q.a),dx=w.x-drag.last.x,dy=w.y-drag.last.y;
@@ -1681,7 +1687,7 @@ refresh();
   for(const u of ['ejercicios/'+encodeURIComponent(n)+'.json']){try{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)continue;const t=await r.text();JSON.parse(t);load(t);undoStack.length=0;fit();toast('Ejercicio «'+n+'» cargado');return}catch(e){}}
   toast('No se encontró el ejercicio «'+n+'»')})();
 resize();ui();requestAnimationFrame(frame);
-if(location.hash==='#test')window.__t={toS,hot,LW,get drag(){return drag},get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
+if(location.hash==='#test')window.__t={get idle(){return sprIdle},get vel(){return sprVel},toS,hot,LW,get drag(){return drag},get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
 }
 </script>
 </body>
