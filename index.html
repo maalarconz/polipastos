@@ -870,7 +870,7 @@ function ui(){if(!an)analyzeAll();const a=an,w=$('warn'),nm=names();$('mechL').t
   if(gv){const gb=$('gravBox');gb.innerHTML=gravHTML(a,nm);gb.querySelector('#gSol').onclick=()=>startFall(an);gb.querySelector('#gHome').onclick=fallBack}
   // tabla
   const tb=$('tb');tb.innerHTML='';
-  cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=a.Tall.get(c.id);
+  cables.forEach((c,i)=>{const tr=document.createElement('tr');if(sel&&sel.t==='cable'&&sel.id===c.id)tr.className='on';const T=ropeEnd(c)?ropeTension(c):a.Tall.get(c.id);
     tr.innerHTML=`<td>Cuerda ${i+1}</td><td>${c.n.map(n=>nm.get(n.e)+(n.k==='drum'?(n.d===2?' (r₂)':' (tambor)'):n.k==='hook'&&E(n.e)&&E(n.e).t==='pulley'?' (gancho)':'')).join(' → ')}</td><td class="n">${T!=null?nf(T,1)+' N':'—'}</td><td class="n">${nf((c.len0??clen(c))/1000,2)} m${c.len0!=null?' (floja)':''}</td>`;
     tr.onclick=()=>{sel={t:'cable',id:c.id};dirty=true;ui()};tb.appendChild(tr)});
   if(!cables.length)tb.innerHTML='<tr><td colspan="4" class="empty">Todavía no hay cuerdas: dibújalas con Dibujar.</td></tr>';
@@ -1504,7 +1504,8 @@ function dropHand(d){const h=d.t==='move'?d.g[0]:d.e;if(!h||h.t!=='hand'||!(d.t=
   els=els.filter(e=>e!==h);if(sel&&sel.id===h.id)sel=null;d.moved=true;endSim();toast('Cuerda enganchada a '+(names().get(T.id)||'la pieza'))}
 /* cuerda de poleas enganchada a una pieza rígida: para la pieza es un cable (solo tira) desde el punto donde la cuerda deja la polea vecina,
    con la longitud que le queda a la cuerda (su longitud total menos el resto del recorrido hasta la mano). Se guardan como cables ocultos (hid) */
-function ropeEnd(c){const a=E(c.n[0].e),z=E(c.n[c.n.length-1].e);return a&&a.t==='link'&&z&&z.t==='hand'?{i:0,e:a}:z&&z.t==='link'&&a&&a.t==='hand'?{i:c.n.length-1,e:z}:null}
+// (al otro lado, una mano o el tambor de un torno)
+function ropeEnd(c){const a=E(c.n[0].e),z=E(c.n[c.n.length-1].e),dr=(e,n)=>e&&(e.t==='hand'||n.k==='drum');return a&&a.t==='link'&&dr(z,c.n[c.n.length-1])?{i:0,e:a}:z&&z.t==='link'&&dr(a,c.n[0])?{i:c.n.length-1,e:z}:null}
 // cuerda de una pieza rígida que sostiene cargas o poleas móviles: la pieza hace de «mano» del mecanismo de poleas
 const linkDrv=M=>M.ds.find(d=>d.e.t==='link');let ropeCtx=new Map();
 function ropeMechs(){return mechs().filter(M=>linkDrv(M)&&M.ds.length===1)}
@@ -1576,7 +1577,10 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     pinSync();drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='pin-drag'){const e=drag.e,o=snapL();e.pb={x:Math.round(w.x),y:Math.round(w.y)};const a=E(e.a);if(a&&!mechSettle(linkComp(a)))backL(o);pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
-    if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
+    if(drag.t==='turn'){const RC=cables.filter(c=>ropeEnd(c)&&c.n.some(n=>n.e===drag.e.id&&n.k==='drum'));if(!RC.length){drag.e.th=(drag.e.th||0)+d;dirty=true}
+      // torno que enrolla una cuerda atada a una pieza rígida: la pieza sube o baja; si no puede, la manivela no gira
+      else{const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++){const o=snapL(),t0=drag.e.th||0;drag.e.th=t0+d/n;ropeSync();let ok=minSeg()>=4;for(const c of RC){const V=linkComp(ropeEnd(c).e);if(!mechSettle(V)||hitsFixed(V))ok=false}
+        if(!ok){backL(o);drag.e.th=t0;ropeSync();break}}pinSync();sprIdle=false;sprSleep.clear();dirty=true}}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
 const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode&&circMode)makeCircle(s);else if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='rhand'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='slot-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
