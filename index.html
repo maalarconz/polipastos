@@ -1291,7 +1291,7 @@ const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.
 // pieza que se está arrastrando: mientras la sujetas no se mueve por sí sola, pero el resto (gravedad, muelles) sigue actuando
 const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
 /* ---------- choques entre piezas y con el suelo (fuerzas de contacto tipo muelle muy rígido, con amortiguación y rozamiento) ---------- */
-const MU=.6,ZETA=.7,WC=150;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
+const MU=.6,ZETA=.7,WC=300;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
 function cGeom(e){return PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}))}
 function cBox(Gm){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of Gm)for(const p of g.W){x0=Math.min(x0,p.x-g.r);y0=Math.min(y0,p.y-g.r);x1=Math.max(x1,p.x+g.r);y1=Math.max(y1,p.y+g.r)}return{x0,y0,x1,y1}}
 function cSamp(Gm){const S=[];for(const g of Gm){const W=g.W,n=g.closed?W.length:W.length-1,sp=g.closed?30:Math.max(10,g.r*1.2);
@@ -1316,6 +1316,8 @@ function contactPairs(){const L=els.filter(e=>e.t==='link'),Gm=new Map(L.map(e=>
   for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(A.fixed&&B.fixed)continue;const a=Bx.get(A.id),b=Bx.get(B.id);
     const k=pk(A.id,B.id);if(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0){ovIgn.delete(k);continue}if(joined(A,B))continue;
     const ov=overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}if(ov)P.push([A,B])}return{P,Gm}}
+// ¿alguna de las piezas V se mete en una pieza fija? (los motores y el arrastre no pueden atravesarlas)
+function hitsFixed(V){const F=els.filter(f=>f.t==='link'&&f.fixed);for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
 const floorPen=V=>{let m=0;for(const e of V)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
 let sprFailM=new Map();
 function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};
@@ -1332,23 +1334,25 @@ function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filte
 function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m:linkMass(e).m,c:linkCOM(e)}));
   const S=mechSys(V),n=V.length*3,idx=new Map(V.map((e,i)=>[e.id,i])),En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0)-GV.reduce((s,g)=>s+g.m*G*LW(g.e,g.c).y,0),
     MS=V.map(e=>linkMass(e)),M=MS.flatMap(k=>[k.m,k.m,k.I/RA/RA]),NS=V.map(e=>Math.max(1,cSamp(cGeom(e)).length/4)),ms=i=>i==null?Infinity:MS[i].m/Math.max(1,NS[i]);
-  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=Math.min(16,Math.max(1,Math.ceil((Math.min(.05,dt||.016))/(1/300)))),h=Math.min(.05,dt||.016)/sub;let res=true;
+  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=Math.min(20,Math.max(1,Math.ceil((Math.min(.05,dt||.016))/(1/400)))),h=Math.min(.05,dt||.016)/sub;let res=true;
   // fuerza en el punto p (mundo) de la pieza i -> fuerzas generalizadas
   const addF=(F,i,p,fx,fy)=>{if(i==null)return;const e=V[i];F[3*i]+=fx;F[3*i+1]+=fy;F[3*i+2]+=((p.x-e.x)*fy-(p.y-e.y)*fx)/RA};
   const velAt=(i,p)=>{if(i==null)return{x:0,y:0};const e=V[i],w=v[3*i+2]/RA;return{x:v[3*i]-w*(p.y-e.y),y:v[3*i+1]+w*(p.x-e.x)}};
-  // la rigidez de cada punto de contacto se reparte entre los puntos de la pieza (si no, una arista entera apoyada sería demasiado rígida)
-  // masa efectiva de la pieza i en el punto s según la dirección n (incluye el giro), repartida entre sus puntos de contacto
-  const mpt=(i,s,c)=>{if(i==null)return Infinity;const e=V[i],rn=(s.x-e.x)*c.ny-(s.y-e.y)*c.nx;return 1/(1/MS[i].m+rn*rn/MS[i].I)/NS[i]};
+  // masa efectiva de la pieza i en el punto s según la dirección n (incluye el giro), repartida entre los puntos que tocan a la vez
+  // (así la rigidez total del choque no depende de cuántos puntos se toquen y el cálculo no se desboca)
+  let CN=[];const mpt=(i,s,c)=>{if(i==null)return Infinity;const e=V[i],rn=(s.x-e.x)*c.ny-(s.y-e.y)*c.nx;return 1/(1/MS[i].m+rn*rn/MS[i].I)/Math.max(1,CN[i]||0)};
   const contact=(F,s,iA,iB,mA,mB,c)=>{const sa=mpt(iA,s,c),sb=mpt(iB,s,c),k=WC*WC*Math.min(sa,sb)/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
     const meff=isFinite(sa)&&isFinite(sb)?sa*sb/(sa+sb):Math.min(sa,sb),cap=meff/1000/h*.5,
       dmp=Math.sign(vn)*Math.min(2*ZETA*Math.sqrt(k*1000*meff)/1000*Math.abs(vn),cap*Math.abs(vn)),Fn=Math.max(0,k*c.d-dmp),
       ft=vt>1e-6?Math.min(MU*Fn,cap*vt)/vt:0;// rozamiento: como mucho frena el deslizamiento en este paso (así puede quedarse quieta sin temblar)
     const fx=Fn*c.nx-ft*tx,fy=Fn*c.ny-ft*ty;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);return Fn>0};
-  const cForces=()=>{const F=new Array(n).fill(0);let any=false;
-    for(const [A,B] of CP){const iA=idx.get(A.id),iB=idx.get(B.id),mA=iA!=null?MS[iA].m:Infinity,mB=iB!=null?MS[iB].m:Infinity,GA=cGeom(A),GB=cGeom(B);
-      for(const p of cSamp(GA)){const c=cDepth(p,GB);if(c&&contact(F,p,iA,iB,mA,mB,c))any=true}
-      for(const p of cSamp(GB)){const c=cDepth(p,GA);if(c&&contact(F,p,iB,iA,mB,mA,c))any=true}}
-    V.forEach((e,i)=>{for(const p of cSamp(cGeom(e))){const d=p.y+p.r-FLOOR;if(d>0&&contact(F,p,i,null,MS[i].m,Infinity,{d,nx:0,ny:-1}))any=true}});return{F,any}};
+  const cForces=()=>{const F=new Array(n).fill(0),L=[];
+    for(const [A,B] of CP){const iA=idx.get(A.id),iB=idx.get(B.id),GA=cGeom(A),GB=cGeom(B);
+      for(const p of cSamp(GA)){const c=cDepth(p,GB);if(c)L.push([p,iA,iB,c])}
+      for(const p of cSamp(GB)){const c=cDepth(p,GA);if(c)L.push([p,iB,iA,c])}}
+    V.forEach((e,i)=>{for(const p of cSamp(cGeom(e))){const d=p.y+p.r-FLOOR;if(d>0)L.push([p,i,null,{d,nx:0,ny:-1}])}});
+    CN=new Array(V.length).fill(0);for(const [,a,b] of L){if(a!=null)CN[a]++;if(b!=null)CN[b]++}
+    let any=false;for(const [p,a,b,c] of L)if(contact(F,p,a,b,0,0,c))any=true;return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
     const {F,any}=cForces(),f=g.map((x,j)=>F[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
     const damp=Math.exp(-(any?6:2.2)*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*damp;
@@ -1368,7 +1372,7 @@ function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&
     for(let i=0;i<n;i++){const o=snapL(),c=pinA(p),an=th/n,co=Math.cos(an),si=Math.sin(an),ux=a.x-c.x,uy=a.y-c.y;a.x=c.x+co*ux-si*uy;a.y=c.y+si*ux+co*uy;a.ang=(a.ang||0)+an;
       const P=pinA(p);a.x+=p.pb.x-P.x;a.y+=p.pb.y-P.y;
       const V=linkComp(a).filter(x=>!x.fixed&&x!==a&&!motDriven(x));let ok=true;if(V.length){const S=mechSys(V);ok=mechProject(S)&&S.ok()}
-      if(ok){const S2=mechSys([a,...V]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()}
+      if(ok){const S2=mechSys([a,...V]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()&&!hitsFixed([a,...V])}
       if(!ok){backL(o);if(p.mot.type==='servo'){p.mot.deg=Math.round(-((a.ang||0)-p.mot.ref)*180/Math.PI);toast('El servomotor no puede llegar: el mecanismo ha llegado a un tope')}else{p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope')}ui();break}}}
   if(any){pinSync();sprIdle=false;dirty=true;const sc=$('servoCur'),pn=sel&&E(sel.id);if(sc&&pn&&pn.mot&&pn.mot.type==='servo'&&E(pn.a)){const c=-((E(pn.a).ang||0)-pn.mot.ref)*180/Math.PI;sc.textContent=nf(Math.abs(c)<.05?0:c,1)}}return any}
 // cable entre dos piezas (o una pieza y un punto fijo): no se puede estirar más de su longitud L, pero puede quedar flojo
@@ -1507,7 +1511,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     const n=Math.ceil(Math.hypot(tx-h.x,ty-h.y)/15)||1;let blocked=false;for(let i=n;i>0;i--)if(!step(S,0,{x:(tx-h.x)/i,y:(ty-h.y)/i})){blocked=true;break}
     // si la carga ya no puede subir más, la mano no se atasca: gira alrededor de la polea con la cuerda tensa (sin cambiar su longitud)
     if(blocked){const T=tetherK(h);if(T.length){const ox=h.x,oy=h.y;h.x=tx;h.y=ty;tether(h,T);if(minSeg()<4||h.y<20||h.y>FLOOR||T.some(t=>Math.abs(clen(t.c)-t.L0)>1)){h.x=ox;h.y=oy}dirty=true}}an=null}
-  else if(drag.t==='link-drag'){const e=drag.e;sprIdle=false;sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);drag.last=w;drag.moved=true;dirty=true}
+  else if(drag.t==='link-drag'){const e=drag.e,o0=snapL();sprIdle=false;sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);if(hitsFixed(linkComp(e))){backL(o0);pinSync()}drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='link-v'){const e=drag.e,q=LL(e,w),o=snapL(),old={x:drag.p.x,y:drag.p.y};moveVerts(e,[drag.p],Math.round(q.x)-drag.p.x,Math.round(q.y)-drag.p.y);
     if(!mechSettle(linkComp(e))){backL(o);moveVerts(e,[drag.p],old.x-drag.p.x,old.y-drag.p.y)}pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='slot-drag'){const q=drag.e,a=E(q.a),dx=w.x-drag.last.x,dy=w.y-drag.last.y;
