@@ -143,6 +143,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
         <button class="btn adv" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
+        <button class="btn adv" id="aCirc" aria-pressed="false" title="Arrastra desde el centro hacia fuera para crear una pieza redonda">◯ Pieza redonda</button>
       </div>
     </div>
 
@@ -842,7 +843,9 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
   drawTensions();if(!noVals)drawSupports();if(noVals)noVals={lab:1};drawLabels();if(noVals)noVals=true;drawGrav();
   drawInk();
   // trazo a mano
-  if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();(linkMode&&shiftK?straighten(stroke).P:jMode?[stroke[0],jEnd(stroke)]:stroke).forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
+  if(stroke&&stroke.length>1&&linkMode&&circMode){const c=stroke[0],q=stroke.at(-1),r=Math.hypot(q.x-c.x,q.y-c.y);ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();ctx.arc(c.x,c.y,r,0,TAU);ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(q.x,q.y);ctx.stroke();ctx.font=`600 ${13*px}px Barlow`;ctx.fillStyle=out;ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillText('Ø '+fmtL(2*r),q.x+8*px,q.y-4*px)}
+  else if(stroke&&stroke.length>1){ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();(linkMode&&shiftK?straighten(stroke).P:jMode?[stroke[0],jEnd(stroke)]:stroke).forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([])}}
 
 /* ---------- interfaz ---------- */
 let tt=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
@@ -1104,7 +1107,7 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
 /* ---------- mecanismos: piezas rígidas dibujadas a mano, fulcros y uniones ----------
    pieza: {t:'link',x,y,ang,pts:[{x,y}] (locales), closed (placa) o barra de grosor w, fixed (no se mueve)}
    unión: {t:'pin',a,pa (local en a),b,pb (local en b)}; fulcro: b=null y pb = punto fijo del mundo. x,y = posición en el mundo */
-let linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
+let circMode=false,linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
 // uniones entre piezas: fulcro/articulación (pin), ranura guiada (slot) y muelle (spring); todas con a, pa (punto local en la pieza a)
 const JT=new Set(['pin','slot','spring','tie']),isJ=e=>JT.has(e.t);
 // partes de una pieza: la principal (pts, closed, w) y las soldadas (xp: [{pts,closed,w}], en coordenadas locales de la pieza)
@@ -1131,10 +1134,13 @@ function finishLink(raw,straight){if(raw.length<2)return;const L=raw.reduce((s,p
   else{P=rdp(raw,10/view.s);closed=P.length>=4&&Math.hypot(P[0].x-P.at(-1).x,P[0].y-P.at(-1).y)<Math.max(30/view.s,L*.12);if(closed)P=P.slice(0,-1)}
   // ¿es un círculo? trazo cerrado con muchos vértices, todos a una distancia parecida del centro
   let circ=false;if(!straight&&closed&&P.length>=6){const mx=raw.reduce((s,p)=>s+p.x,0)/raw.length,my=raw.reduce((s,p)=>s+p.y,0)/raw.length,D=raw.map(p=>Math.hypot(p.x-mx,p.y-my)),m=D.reduce((a,b)=>a+b,0)/D.length,sd=Math.sqrt(D.reduce((a,b)=>a+(b-m)*(b-m),0)/D.length);
-    if(m>10&&sd/m<.13){circ=true;const r=Math.round(m);P=[...Array(36)].map((_,i)=>({x:mx+r*Math.cos(i*TAU/36),y:my+r*Math.sin(i*TAU/36)}))}}
+    if(m>10&&sd/m<.2){circ=true;const r=Math.round(m);P=[...Array(36)].map((_,i)=>({x:mx+r*Math.cos(i*TAU/36),y:my+r*Math.sin(i*TAU/36)}))}}
   const cx=P.reduce((s,p)=>s+p.x,0)/P.length,cy=P.reduce((s,p)=>s+p.y,0)/P.length;push();
   const e=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:P.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed,w:24,...(circ?{circ:true}:{})});sel={t:'el',id:e.id};setLinkMode(false);ignInit();refresh();
   toast(circ?'Pieza redonda creada':closed?'Placa rígida creada':'Barra rígida creada')}
+function makeCircle(st){const c=st[0],q=st.at(-1),r=Math.round(Math.hypot(q.x-c.x,q.y-c.y));if(r<10){toast('Arrastra desde el centro hacia fuera');return}push();
+  const e=add({t:'link',x:Math.round(c.x),y:Math.round(c.y),ang:0,pts:[...Array(36)].map((_,i)=>({x:Math.round(r*Math.cos(i*TAU/36)),y:Math.round(r*Math.sin(i*TAU/36))})),closed:true,w:24,circ:true});
+  sel={t:'el',id:e.id};setLinkMode(false);ignInit();refresh();toast('Pieza redonda creada')}
 const circC=t=>{let x=0,y=0;for(const p of t.pts){x+=p.x/t.pts.length;y+=p.y/t.pts.length}return{x,y,r:t.pts.reduce((s,p)=>s+Math.hypot(p.x-x,p.y-y),0)/t.pts.length}};
 // punto de una pieza más cercano a w entre sus vértices (para que fulcros y uniones caigan justo en los extremos)
 function snapLink(e,w,tol){let best=null,d=tol;for(const p of PT(e).flatMap(t=>t.circ?[circC(t),...t.pts]:t.pts)){const q=LW(e,p),x=Math.hypot(q.x-w.x,q.y-w.y);if(x<d){d=x;best=q}}return best||w}
@@ -1284,7 +1290,7 @@ const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.
 // pieza que se está arrastrando: mientras la sujetas no se mueve por sí sola, pero el resto (gravedad, muelles) sigue actuando
 const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
 /* ---------- choques entre piezas y con el suelo (fuerzas de contacto tipo muelle muy rígido, con amortiguación y rozamiento) ---------- */
-const MU=.5,ZETA=.4,WC=150;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
+const MU=.6,ZETA=.7,WC=150;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
 function cGeom(e){return PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}))}
 function cBox(Gm){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of Gm)for(const p of g.W){x0=Math.min(x0,p.x-g.r);y0=Math.min(y0,p.y-g.r);x1=Math.max(x1,p.x+g.r);y1=Math.max(y1,p.y+g.r)}return{x0,y0,x1,y1}}
 function cSamp(Gm){const S=[];for(const g of Gm){const W=g.W,n=g.closed?W.length:W.length-1,sp=g.closed?30:Math.max(10,g.r*1.2);
@@ -1330,8 +1336,12 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
   const addF=(F,i,p,fx,fy)=>{if(i==null)return;const e=V[i];F[3*i]+=fx;F[3*i+1]+=fy;F[3*i+2]+=((p.x-e.x)*fy-(p.y-e.y)*fx)/RA};
   const velAt=(i,p)=>{if(i==null)return{x:0,y:0};const e=V[i],w=v[3*i+2]/RA;return{x:v[3*i]-w*(p.y-e.y),y:v[3*i+1]+w*(p.x-e.x)}};
   // la rigidez de cada punto de contacto se reparte entre los puntos de la pieza (si no, una arista entera apoyada sería demasiado rígida)
-  const contact=(F,s,iA,iB,mA,mB,c)=>{const k=WC*WC*Math.min(ms(iA),ms(iB))/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
-    const meff=isFinite(mA)&&isFinite(mB)?mA*mB/(mA+mB):Math.min(mA,mB),Fn=Math.max(0,k*c.d-2*ZETA*Math.sqrt(k*1000*meff)*vn/1000),ft=MU*Fn/(vt+5);
+  // masa efectiva de la pieza i en el punto s según la dirección n (incluye el giro), repartida entre sus puntos de contacto
+  const mpt=(i,s,c)=>{if(i==null)return Infinity;const e=V[i],rn=(s.x-e.x)*c.ny-(s.y-e.y)*c.nx;return 1/(1/MS[i].m+rn*rn/MS[i].I)/NS[i]};
+  const contact=(F,s,iA,iB,mA,mB,c)=>{const sa=mpt(iA,s,c),sb=mpt(iB,s,c),k=WC*WC*Math.min(sa,sb)/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
+    const meff=isFinite(sa)&&isFinite(sb)?sa*sb/(sa+sb):Math.min(sa,sb),cap=meff/1000/h*.5,
+      dmp=Math.sign(vn)*Math.min(2*ZETA*Math.sqrt(k*1000*meff)/1000*Math.abs(vn),cap*Math.abs(vn)),Fn=Math.max(0,k*c.d-dmp),
+      ft=vt>1e-6?Math.min(MU*Fn,cap*vt)/vt:0;// rozamiento: como mucho frena el deslizamiento en este paso (así puede quedarse quieta sin temblar)
     const fx=Fn*c.nx-ft*tx,fy=Fn*c.ny-ft*ty;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);return Fn>0};
   const cForces=()=>{const F=new Array(n).fill(0);let any=false;
     for(const [A,B] of CP){const iA=idx.get(A.id),iB=idx.get(B.id),mA=iA!=null?MS[iA].m:Infinity,mB=iB!=null?MS[iB].m:Infinity,GA=cGeom(A),GB=cGeom(B);
@@ -1340,7 +1350,7 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
     V.forEach((e,i)=>{for(const p of cSamp(cGeom(e))){const d=p.y+p.r-FLOOR;if(d>0&&contact(F,p,i,null,MS[i].m,Infinity,{d,nx:0,ny:-1}))any=true}});return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
     const {F,any}=cForces(),f=g.map((x,j)=>F[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
-    const damp=Math.exp(-(any?1.2:2.2)*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*damp;
+    const damp=Math.exp(-(any?6:2.2)*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*damp;
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
     const o=snapL();let ok=false;
     for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts],0)}
@@ -1348,7 +1358,7 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
     if(!ok){backL(o);v.fill(0);const fc=(sprFailM.get(key)||0)+1;sprFailM.set(key,fc);if(fc>3)res=S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
     sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true;
     // en reposo (apoyada en un fulcro, colgando de un cable, sobre el suelo u otra pieza): casi no se mueve durante un rato
-    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<1.5?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>60){res='';break}}
+    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<4?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>60){res='';break}}
   V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
 function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;
@@ -1507,7 +1517,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
   else if(drag.t==='pin-drag'){const e=drag.e,o=snapL();e.pb={x:Math.round(w.x),y:Math.round(w.y)};const a=E(e.a);if(a&&!mechSettle(linkComp(a)))backL(o);pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='crank'||drag.t==='turn'){const a=Math.atan2(w.y-drag.e.y,w.x-drag.e.x);let d=a-drag.a0;d=mod(d+Math.PI)-Math.PI;drag.a0=a;
     if(drag.t==='turn'){drag.e.th=(drag.e.th||0)+d;dirty=true}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='slot-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode&&circMode)makeCircle(s);else if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='slot-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
@@ -1567,10 +1577,10 @@ $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!s
 $('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('input',e=>maskIn(e.target));$('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
 function setJMode(k,id){setLinkMode(false);setPinMode(false);weldMode=null;jMode={k,id}}
-function setLinkMode(v){linkMode=v;if(v){pinMode=false;weldMode=null;jMode=null;if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Dibuja una barra (trazo abierto) o una placa (trazo cerrado); con Mayúsculas, tramos rectos. Esc para salir')}$('aLink').setAttribute('aria-pressed',linkMode);stage.classList.toggle('drawing',linkMode)}
+function setLinkMode(v,circ){linkMode=v;circMode=!!(v&&circ);if(v){pinMode=false;weldMode=null;jMode=null;if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast(circMode?'Arrastra desde el centro hacia fuera para dar el tamaño de la pieza redonda; Esc para salir':'Dibuja una barra (trazo abierto) o una placa (trazo cerrado); con Mayúsculas, tramos rectos. Esc para salir')}$('aLink').setAttribute('aria-pressed',linkMode&&!circMode);$('aCirc').setAttribute('aria-pressed',circMode);stage.classList.toggle('drawing',linkMode)}
 function setPinMode(v){pinMode=v;if(v){weldMode=null;jMode=null;if(linkMode)setLinkMode(false);if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para articularlas; Esc para salir')}}
 $('outT').onclick=()=>{const b=$('outBody'),o=b.hidden;b.hidden=!o;$('outT').setAttribute('aria-expanded',o)};
-$('aLink').onclick=()=>setLinkMode(!linkMode);
+$('aLink').onclick=()=>setLinkMode(!(linkMode&&!circMode));$('aCirc').onclick=()=>setLinkMode(!circMode,true);
 addEventListener('keydown',e=>{if(e.key==='Shift'&&stroke){shiftK=true;dirty=true}if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false);if(weldMode!=null){weldMode=null;toast('Soldadura cancelada')}if(jMode){jMode=null;stroke=null;dirty=true}}});
 addEventListener('keyup',e=>{if(e.key==='Shift'&&stroke){shiftK=false;dirty=true}});
 $('drawBtn').onclick=()=>{if(!drawMode){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false)}if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
