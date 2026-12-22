@@ -26,6 +26,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:a
 .stage canvas.dragging{cursor:grabbing}
 .stage.drawing canvas,.stage.writing canvas{cursor:crosshair}.stage.erasing canvas{cursor:cell}
 body.basic .adv{display:none!important}
+body:not(.proto) .proto{display:none!important}
 .inkbar{position:absolute;right:10px;top:62px;display:none;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:calc(100% - 20px)}.stage.writing .inkbar{display:flex}
 .inkbar button{min-height:40px;min-width:40px;padding:0 10px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-weight:600}.inkbar button[aria-pressed=true]{outline:3px solid var(--out);outline-offset:1px}
 .inkbar .sw{width:40px;padding:0}.inkbar .sw i{display:block;width:20px;height:20px;border-radius:50%;margin:auto}.stage.labeling canvas{cursor:text}
@@ -111,7 +112,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
   </section>
 
   <aside>
-    <div class="row" style="margin-bottom:12px"><div class="seg" role="group" aria-label="Nivel"><button id="mBas" aria-pressed="false" title="Oculta las piezas y opciones avanzadas">Básico</button><button id="mAdv" aria-pressed="true" title="Muestra todas las piezas y opciones">Avanzado</button></div></div>
+    <div class="row" style="margin-bottom:12px"><div class="seg" role="group" aria-label="Nivel"><button id="mBas" aria-pressed="false" title="Oculta las piezas y opciones avanzadas">Básico</button><button id="mAdv" aria-pressed="true" title="Muestra todas las piezas y opciones">Avanzado</button><button id="mPro" aria-pressed="false" title="Avanzado más las piezas rígidas para construir prototipos de mecanismos">Prototipos</button></div></div>
     <div class="card">
       <button class="lbl foldH" id="outT" aria-expanded="false" title="Mostrar u ocultar"><span class="fold">▸</span> <span id="outL">Fuerza necesaria para sostener la carga</span><span id="mechL"></span></button>
       <div id="outBody" hidden>
@@ -142,7 +143,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn adv" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
-        <button class="btn adv" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
+        <button class="btn adv proto" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
           </div>
     </div>
 
@@ -167,7 +168,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <option value="pal3">Palanca de tercer género</option>
         <option value="palCodo">Palanca acodada</option>
         <option value="palCuerda">Palanca que levanta una carga con una cuerda</option>
-        <option value="barrera">Barrera articulada (mecanismo de piezas rígidas)</option>
+        <option class="proto" value="barrera">Barrera articulada (mecanismo de piezas rígidas)</option>
         <option value="dos">Dos mecanismos: polea móvil y torno</option>
       </select></div>
       <div class="row" id="fileRow" hidden><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
@@ -433,7 +434,7 @@ function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(
 
 /* ---------- edición ---------- */
 const save=()=>JSON.stringify({els:els.filter(e=>!e.hid),cables,nid,labels});
-function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();refresh()}
+function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();protoIf();refresh()}
 function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
 function refresh(){dirty=true;sprIdle=false;sprSleep.clear();ropeCtx.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
@@ -1640,7 +1641,9 @@ const EX={
     cables.push({id:nid++,n:[{e:v.id,k:'hook',off:0},{e:p.id,k:'wrap',s:1},{e:l.id,k:'hook'}]})},
   dos(){EX.movil();for(const e of els)e.x-=200;const w=add({t:'winch',x:900,y:300,r1:80,r2:0,R:300,th:0}),l=add({t:'load',x:980,y:900,m:50});
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:1},{e:l.id,k:'hook'}]})}};
-function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=null;endSim();EX[k]();ignInit();refresh();fit()}
+function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=null;endSim();EX[k]();ignInit();protoIf();refresh();fit()}
+// un ejercicio con piezas rígidas se abre en modo Prototipos (si no, no se verían sus botones)
+function protoIf(){if(els.some(e=>e.t==='link')&&!document.body.classList.contains('proto'))setLevel('pro')}
 
 /* ---------- controles ---------- */
 $('labBtn').onclick=()=>setLabelMode(!labelMode);
@@ -1683,8 +1686,10 @@ $('inkErase').onclick=()=>{inkEr=!inkEr;$('inkErase').setAttribute('aria-pressed
 $('inkUndo').onclick=inkUndo;$('inkRedo').onclick=inkRedo;
 $('inkClear').onclick=()=>{if(!ink.length)return;inkSnap();ink=[];dirty=true;toast('Escritura borrada (↶ la recupera)')};
 /* nivel básico / avanzado */
-function setLevel(b){document.body.classList.toggle('basic',b);$('mBas').setAttribute('aria-pressed',b);$('mAdv').setAttribute('aria-pressed',!b);try{localStorage.setItem('polipastos-nivel',b?'basico':'avanzado')}catch(e){}}
-$('mBas').onclick=()=>setLevel(true);$('mAdv').onclick=()=>setLevel(false);
+// nivel: true = Básico, false = Avanzado, 'pro' = Prototipos (Avanzado + piezas rígidas)
+function setLevel(b){const p=b==='pro';b=b===true;document.body.classList.toggle('basic',b);document.body.classList.toggle('proto',p);$('mBas').setAttribute('aria-pressed',b);$('mAdv').setAttribute('aria-pressed',!b&&!p);$('mPro').setAttribute('aria-pressed',p);
+  if(!p&&linkMode)setLinkMode(false);try{localStorage.setItem('polipastos-nivel',b?'basico':p?'prototipos':'avanzado')}catch(e){}}
+$('mBas').onclick=()=>setLevel(true);$('mAdv').onclick=()=>setLevel(false);$('mPro').onclick=()=>setLevel('pro');
 setLevel(true);
 $('zoomIn').onclick=()=>zoom(1.25);$('zoomOut').onclick=()=>zoom(.8);$('fit').onclick=fit;
 $('aFix').onclick=()=>addPiece('fix');$('aMov').onclick=()=>addPiece('mov');$('aLoad').onclick=()=>addPiece('load');$('aWin').onclick=()=>addPiece('win');$('aDif').onclick=()=>addPiece('dif');$('aBar').onclick=()=>addPiece('bar');$('aInc').onclick=()=>addPiece('incline');$('aLev').onclick=()=>addPiece('lever');
