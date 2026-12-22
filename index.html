@@ -432,7 +432,7 @@ function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(
 
 /* ---------- edición ---------- */
 const save=()=>JSON.stringify({els,cables,nid,labels});
-function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();refresh()}
+function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();refresh()}
 function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
 function refresh(){dirty=true;sprIdle=false;an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
@@ -920,7 +920,9 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     g.appendChild(btn('Eliminar cuerda','',delSel));body.appendChild(g);return}
   $('selName').textContent=(e.t==='pulley'?(e.fixed?'Polea fija ':'Polea móvil '):e.t==='load'?'Carga ':e.t==='winch'?(e.r2>0?'Torno diferencial ':'Torno '):e.t==='hand'||e.t==='bar'||e.t==='incline'||e.t==='lever'?'':'')+nm.get(e.id);
   if(e.t==='link'){
-    {const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Sujeta a la gravedad';const cb=m.querySelector('input');cb.checked=!!e.grav;
+    {const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Fijada al fondo (no se mueve)';const cb=m.querySelector('input');cb.checked=!!e.fixed;
+      cb.onchange=()=>{push();e.fixed=cb.checked;sprVel.delete(e.id);refresh();selPanel(names())};body.appendChild(m)}
+    if(!e.fixed){const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Sujeta a la gravedad';const cb=m.querySelector('input');cb.checked=!!e.grav;
       cb.onchange=()=>{push();e.grav=cb.checked;refresh();selPanel(names())};body.appendChild(m);
       if(e.grav)body.appendChild(field('Masa (kg)',+linkMass(e).m.toFixed(2),.01,1000,.1,v=>{e.m=Math.max(.01,v)}))}
     if(PT(e).some(t=>!t.closed))body.appendChild(field('Grosor (mm)',e.w||24,4,120,1,v=>{e.w=Math.max(2,v);for(const t of e.xp||[])if(!t.closed)t.w=e.w}));
@@ -1106,7 +1108,7 @@ let linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
 // uniones entre piezas: fulcro/articulación (pin), ranura guiada (slot) y muelle (spring); todas con a, pa (punto local en la pieza a)
 const JT=new Set(['pin','slot','spring','tie']),isJ=e=>JT.has(e.t);
 // partes de una pieza: la principal (pts, closed, w) y las soldadas (xp: [{pts,closed,w}], en coordenadas locales de la pieza)
-const PT=e=>[{pts:e.pts,closed:e.closed,w:e.w},...(e.xp||[])];
+const PT=e=>[{pts:e.pts,closed:e.closed,w:e.w,circ:e.circ},...(e.xp||[])];
 const LW=(e,p)=>{const c=Math.cos(e.ang||0),s=Math.sin(e.ang||0);return{x:e.x+c*p.x-s*p.y,y:e.y+s*p.x+c*p.y}};
 const LL=(e,w)=>{const c=Math.cos(e.ang||0),s=Math.sin(e.ang||0),u=w.x-e.x,v=w.y-e.y;return{x:c*u+s*v,y:-s*u+c*v}};
 const pinA=pn=>{const a=E(pn.a);return a?LW(a,pn.pa):{x:pn.x,y:pn.y}};
@@ -1127,11 +1129,15 @@ function straighten(raw){let P=rdp(raw,28/view.s);const L=raw.reduce((s,p,i)=>i?
 function finishLink(raw,straight){if(raw.length<2)return;const L=raw.reduce((s,p,i)=>i?s+Math.hypot(p.x-raw[i-1].x,p.y-raw[i-1].y):0,0);if(L<40)return;let P,closed;
   if(straight){({P,closed}=straighten(raw));if(closed)P=P.slice(0,-1)}
   else{P=rdp(raw,10/view.s);closed=P.length>=4&&Math.hypot(P[0].x-P.at(-1).x,P[0].y-P.at(-1).y)<Math.max(30/view.s,L*.12);if(closed)P=P.slice(0,-1)}
+  // ¿es un círculo? trazo cerrado con muchos vértices, todos a una distancia parecida del centro
+  let circ=false;if(!straight&&closed&&P.length>=6){const mx=raw.reduce((s,p)=>s+p.x,0)/raw.length,my=raw.reduce((s,p)=>s+p.y,0)/raw.length,D=raw.map(p=>Math.hypot(p.x-mx,p.y-my)),m=D.reduce((a,b)=>a+b,0)/D.length,sd=Math.sqrt(D.reduce((a,b)=>a+(b-m)*(b-m),0)/D.length);
+    if(m>10&&sd/m<.13){circ=true;const r=Math.round(m);P=[...Array(36)].map((_,i)=>({x:mx+r*Math.cos(i*TAU/36),y:my+r*Math.sin(i*TAU/36)}))}}
   const cx=P.reduce((s,p)=>s+p.x,0)/P.length,cy=P.reduce((s,p)=>s+p.y,0)/P.length;push();
-  const e=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:P.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed,w:24});sel={t:'el',id:e.id};setLinkMode(false);refresh();
-  toast(closed?'Placa rígida creada':'Barra rígida creada')}
+  const e=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:P.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed,w:24,...(circ?{circ:true}:{})});sel={t:'el',id:e.id};setLinkMode(false);ignInit();refresh();
+  toast(circ?'Pieza redonda creada':closed?'Placa rígida creada':'Barra rígida creada')}
+const circC=t=>{let x=0,y=0;for(const p of t.pts){x+=p.x/t.pts.length;y+=p.y/t.pts.length}return{x,y,r:t.pts.reduce((s,p)=>s+Math.hypot(p.x-x,p.y-y),0)/t.pts.length}};
 // punto de una pieza más cercano a w entre sus vértices (para que fulcros y uniones caigan justo en los extremos)
-function snapLink(e,w,tol){let best=null,d=tol;for(const p of PT(e).flatMap(t=>t.pts)){const q=LW(e,p),x=Math.hypot(q.x-w.x,q.y-w.y);if(x<d){d=x;best=q}}return best||w}
+function snapLink(e,w,tol){let best=null,d=tol;for(const p of PT(e).flatMap(t=>t.circ?[circC(t),...t.pts]:t.pts)){const q=LW(e,p),x=Math.hypot(q.x-w.x,q.y-w.y);if(x<d){d=x;best=q}}return best||w}
 function addPin(w){const tol=16/view.s,L=els.filter(e=>e.t==='link'&&linkHit(e,w,tol)).reverse();if(!L.length){toast('Toca encima de una pieza rígida');return}
   let p=snapLink(L[0],w,tol);if(L[1]&&p===w)p=snapLink(L[1],w,tol);push();let pn;
   if(L.length>=2)pn=add({t:'pin',a:L[0].id,pa:LL(L[0],p),b:L[1].id,pb:LL(L[1],p),x:p.x,y:p.y});
@@ -1173,11 +1179,13 @@ function mechDrag(e,g,T){const V=linkComp(e).filter(x=>!x.fixed);if(!V.includes(
 // mover un fulcro o una pieza fija: las piezas unidas se recolocan
 function mechSettle(V){V=V.filter(x=>!x.fixed);if(!V.length)return true;const S=mechSys(V),o=snapL();if(!mechProject(S)||!S.ok()){backL(o);return false}pinSync();return true}
 function drawLink(e,on){const px=1/view.s,fx=e.fixed,c1=fx?'#c3ccd6':'#e8c88e',c2=fx?'#6b7887':'#a27c3f',parts=PT(e);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
-  const path=t=>{const P=t.pts.map(p=>LW(e,p));ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(t.closed)ctx.closePath()};
+  const path=t=>{ctx.beginPath();if(t.circ){const c=circC(t),q=LW(e,c);ctx.arc(q.x,q.y,c.r,0,TAU);return}const P=t.pts.map(p=>LW(e,p));P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(t.closed)ctx.closePath()};
   if(on)for(const t of parts){path(t);ctx.strokeStyle=css('--out');ctx.lineWidth=t.closed?8*px:(t.w||24)+10*px;ctx.stroke()}
   for(const t of parts){if(t.closed){path(t);ctx.fillStyle=c1;ctx.globalAlpha=.92;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=c2;ctx.lineWidth=2.5*px;ctx.stroke()}
     else{const w=t.w||24;path(t);ctx.strokeStyle=c2;ctx.lineWidth=w+3*px;ctx.stroke()}}
   for(const t of parts)if(!t.closed){path(t);ctx.strokeStyle=c1;ctx.lineWidth=t.w||24;ctx.stroke()}
+  // las piezas redondas llevan un radio marcado para que se vea si giran
+  for(const t of parts)if(t.circ){const c=circC(t),q=LW(e,c),a=e.ang||0;ctx.strokeStyle=c2;ctx.lineWidth=2*px;ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(q.x+Math.cos(a)*c.r,q.y+Math.sin(a)*c.r);ctx.stroke();ctx.beginPath();ctx.arc(q.x,q.y,3*px,0,TAU);ctx.fillStyle=c2;ctx.fill()}
   // soldaduras: un pequeño cordón donde se tocan las partes
   if(parts.length>1)for(const t of parts.slice(1)){const k=weldSpot(e,t);if(k){const q=LW(e,k);ctx.fillStyle=c2;for(let i=-1;i<=1;i++){ctx.beginPath();ctx.arc(q.x+i*5*px,q.y,3*px,0,TAU);ctx.fill()}}}
   ctx.restore();
@@ -1188,7 +1196,11 @@ function drawLink(e,on){const px=1/view.s,fx=e.fixed,c1=fx?'#c3ccd6':'#e8c88e',c
 function weldSpot(e,t){let b=null,d=1e9;for(const p of t.pts)for(const o of PT(e))if(o.pts!==t.pts){const n=o.closed?o.pts.length:o.pts.length-1;for(let i=0;i<n;i++){const x=segD(p,o.pts[i],o.pts[(i+1)%o.pts.length]);if(x<d){d=x;b=p}}}return d<60?b:null}
 // vértices (cuadraditos arrastrables) y cotas editables de cada tramo de la pieza seleccionada
 function linkDims(e){const px=1/view.s,mute=css('--mute');ctx.save();
-  PT(e).forEach(t=>{const P=t.pts,n=t.closed?P.length:P.length-1,off=(t.closed?0:(t.w||24)/2)+16*px;
+  PT(e).forEach(t=>{if(t.circ){if(noVals)return;const c=circC(t),q=LW(e,c),tx='Ø '+fmtL(2*c.r);ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(tx).width+8*px,ly=q.y-c.r-14*px;
+      ctx.strokeStyle=mute;ctx.lineWidth=1*px;ctx.setLineDash([4*px,3*px]);ctx.beginPath();ctx.moveTo(q.x-c.r,q.y);ctx.lineTo(q.x+c.r,q.y);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=css('--paper');ctx.globalAlpha=.9;ctx.fillRect(q.x-tw/2,ly-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=mute;ctx.fillText(tx,q.x,ly);
+      hotAdd({x:q.x-tw/2,y:ly-9*px,w:tw,h:18*px},toU(2*c.r),v=>circSetD(e,t,Math.max(10,v*LU[lenU])),LD[lenU]);return}
+    const P=t.pts,n=t.closed?P.length:P.length-1,off=(t.closed?0:(t.w||24)/2)+16*px;
     let cx=0,cy=0;for(const p of P){cx+=p.x/P.length;cy+=p.y/P.length}
     for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%P.length],L=Math.hypot(b.x-a.x,b.y-a.y);if(L<1)continue;let nx=-(b.y-a.y)/L,ny=(b.x-a.x)/L;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
       if(t.closed&&nx*(mx-cx)+ny*(my-cy)<0){nx=-nx;ny=-ny}else if(!t.closed&&ny<0){nx=-nx;ny=-ny}
@@ -1203,7 +1215,7 @@ function linkDims(e){const px=1/view.s,mute=css('--mute');ctx.save();
       ctx.strokeStyle=mute;ctx.lineWidth=1.2*px;ctx.beginPath();ctx.arc(c.x,c.y,ra,a1,a1+sw,sw<0);ctx.stroke();
       const tx=nf(th,Math.abs(th-Math.round(th))<.05?0:1)+'°',lx=c.x+bx*(ra+18*px),ly=c.y+by*(ra+18*px);ctx.font=`600 ${12.5*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(tx).width+8*px;
       ctx.fillStyle=css('--paper');ctx.globalAlpha=.9;ctx.fillRect(lx-tw/2,ly-9*px,tw,18*px);ctx.globalAlpha=1;ctx.fillStyle=mute;ctx.fillText(tx,lx,ly);const si=i;hotAdd({x:lx-tw/2,y:ly-9*px,w:tw,h:18*px},th,v=>linkSetAng(e,t,si,v),1)}}
-    for(const p of P){const q=LW(e,p),r=5*px;ctx.fillStyle='#fff';ctx.strokeStyle=css('--out');ctx.lineWidth=2*px;ctx.fillRect(q.x-r,q.y-r,2*r,2*r);ctx.strokeRect(q.x-r,q.y-r,2*r,2*r)}});
+    if(!t.circ)for(const p of P){const q=LW(e,p),r=5*px;ctx.fillStyle='#fff';ctx.strokeStyle=css('--out');ctx.lineWidth=2*px;ctx.fillRect(q.x-r,q.y-r,2*r,2*r);ctx.strokeRect(q.x-r,q.y-r,2*r,2*r)}});
   ctx.restore()}
 // fulcros y articulaciones que están sobre un vértice se mueven con él
 // puntos de unión (fulcros, articulaciones, ranuras, muelles, cables) sobre la pieza: se guardan como posición relativa en su tramo
@@ -1271,29 +1283,72 @@ function linkCOM(e){let sx=0,sy=0,sw=0;for(const t of PT(e)){const P=t.pts;if(t.
 const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.on);
 // pieza que se está arrastrando: mientras la sujetas no se mueve por sí sola, pero el resto (gravedad, muelles) sigue actuando
 const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
-const floorPen=V=>{let m=0;for(const e of V)if(e.grav)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
+/* ---------- choques entre piezas y con el suelo (fuerzas de contacto tipo muelle muy rígido, con amortiguación y rozamiento) ---------- */
+const MU=.5,ZETA=.4,WC=150;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
+function cGeom(e){return PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}))}
+function cBox(Gm){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of Gm)for(const p of g.W){x0=Math.min(x0,p.x-g.r);y0=Math.min(y0,p.y-g.r);x1=Math.max(x1,p.x+g.r);y1=Math.max(y1,p.y+g.r)}return{x0,y0,x1,y1}}
+function cSamp(Gm){const S=[];for(const g of Gm){const W=g.W,n=g.closed?W.length:W.length-1,sp=g.closed?30:Math.max(10,g.r*1.2);
+    for(let i=0;i<n;i++){const a=W[i],b=W[(i+1)%W.length],L=Math.hypot(b.x-a.x,b.y-a.y),k=Math.max(1,Math.ceil(L/sp));for(let j=0;j<k;j++)S.push({x:a.x+(b.x-a.x)*j/k,y:a.y+(b.y-a.y)*j/k,r:g.r})}
+    if(!g.closed&&W.length)S.push({x:W.at(-1).x,y:W.at(-1).y,r:g.r})}return S}
+function inPoly(p,W){let r=false;for(let i=0,j=W.length-1;i<W.length;j=i++)if((W[i].y>p.y)!==(W[j].y>p.y)&&p.x<(W[j].x-W[i].x)*(p.y-W[i].y)/(W[j].y-W[i].y)+W[i].x)r=!r;return r}
+// cuánto se mete el punto s (con radio s.r) dentro de la pieza H y hacia dónde hay que empujarlo para sacarlo
+function cDepth(s,H){let best=null;for(const g of H){const W=g.W,n=g.closed?W.length:W.length-1;let dm=1e9,qx=0,qy=0;
+    for(let i=0;i<n;i++){const a=W[i],b=W[(i+1)%W.length],dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((s.x-a.x)*dx+(s.y-a.y)*dy)/L2)),x=a.x+u*dx,y=a.y+u*dy,d=Math.hypot(s.x-x,s.y-y);if(d<dm){dm=d;qx=x;qy=y}}
+    let d,nx,ny;if(dm<1e-6)continue;
+    if(g.closed){if(inPoly(s,W)){d=dm+s.r;nx=(qx-s.x)/dm;ny=(qy-s.y)/dm}else if(dm<s.r){d=s.r-dm;nx=(s.x-qx)/dm;ny=(s.y-qy)/dm}else continue}
+    else{if(dm<s.r+g.r){d=s.r+g.r-dm;nx=(s.x-qx)/dm;ny=(s.y-qy)/dm}else continue}
+    if(!best||d>best.d)best={d,nx,ny}}return best}
+// parejas de piezas que ya se solapaban al crearlas o al abrir el ejercicio: no chocan hasta que se separan
+let ovIgn=new Set();const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+const joined=(a,b)=>els.some(n=>(n.t==='pin'||n.t==='slot')&&((n.a===a.id&&n.b===b.id)||(n.a===b.id&&n.b===a.id)));
+function overlap(A,B,GA,GB){if(!GA)GA=cGeom(A);if(!GB)GB=cGeom(B);const a=cBox(GA),b=cBox(GB);if(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0)return false;
+  return cSamp(GA).some(p=>{const c=cDepth(p,GB);return c&&c.d>.5})||cSamp(GB).some(p=>{const c=cDepth(p,GA);return c&&c.d>.5})}
+function ignInit(){ovIgn=new Set();const L=els.filter(e=>e.t==='link');for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(overlap(L[i],L[j]))ovIgn.add(pk(L[i].id,L[j].id))}
+// parejas de piezas que se están tocando ahora (al menos una puede moverse)
+function contactPairs(){const L=els.filter(e=>e.t==='link'),Gm=new Map(L.map(e=>[e.id,cGeom(e)])),Bx=new Map(L.map(e=>[e.id,cBox(Gm.get(e.id))])),P=[];
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(A.fixed&&B.fixed)continue;const a=Bx.get(A.id),b=Bx.get(B.id);
+    const k=pk(A.id,B.id);if(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0){ovIgn.delete(k);continue}if(joined(A,B))continue;
+    const ov=overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}if(ov)P.push([A,B])}return{P,Gm}}
+const floorPen=V=>{let m=0;for(const e of V)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
 let sprFailM=new Map();
-function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};if(!S0.length&&!Gp.length)return done();
-  const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp].flatMap(linkComp))].filter(x=>!x.fixed&&!motDriven(x)&&x!==dragLink());if(!all.length)return done();
-  // cada grupo de piezas unidas se mueve por su cuenta (una pieza apoyada en el suelo no frena a otra que oscila)
-  const groups=[],seen=new Set();for(const e of all){if(seen.has(e.id))continue;const C=linkComp(e).filter(x=>all.includes(x));C.forEach(x=>seen.add(x.id));groups.push(C)}
-  let moving=false,msg='';for(const V of groups){const r=dynGroup(V,S0.filter(q=>V.some(x=>x.id===q.a||x.id===q.b)),dt);if(r===true)moving=true;else if(r)msg=r}
+function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};
+  const free=x=>!x.fixed&&!motDriven(x)&&x!==dragLink(),{P:CP,Gm}=contactPairs(),Cp=CP.flatMap(([a,b])=>[a,b]).filter(free);
+  if(!S0.length&&!Gp.length&&!Cp.length)return done();
+  const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp,...Cp].flatMap(linkComp))].filter(free);if(!all.length)return done();
+  // grupos: piezas unidas entre sí o que se están tocando se mueven juntas; cada grupo, por su cuenta
+  const par=new Map(all.map(e=>[e.id,e.id])),fd=x=>{while(par.get(x)!==x)x=par.get(x);return x},un=(a,b)=>{if(par.has(a)&&par.has(b))par.set(fd(a),fd(b))};
+  for(const e of all)for(const c of linkComp(e))un(e.id,c.id);for(const [a,b] of CP)un(a.id,b.id);
+  const gm=new Map();for(const e of all){const r=fd(e.id);if(!gm.has(r))gm.set(r,[]);gm.get(r).push(e)}
+  let moving=false,msg='';for(const V of gm.values()){const ids=new Set(V.map(e=>e.id));const r=dynGroup(V,S0.filter(q=>ids.has(q.a)||ids.has(q.b)),CP.filter(([a,b])=>ids.has(a.id)||ids.has(b.id)),dt);if(r===true)moving=true;else if(r)msg=r}
   pinSync();dirty=true;if(!moving)done(msg)}
 // un paso de la dinámica de un grupo: true = sigue moviéndose; '' = en reposo; texto = parado en un tope
-function dynGroup(V,S0,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m:linkMass(e).m,c:linkCOM(e)}));if(!GV.length&&!S0.length)return'';
-  const S=mechSys(V),n=V.length*3,En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0)-GV.reduce((s,g)=>s+g.m*G*LW(g.e,g.c).y,0),M=V.flatMap(e=>{const k=linkMass(e);return[k.m,k.m,k.I/RA/RA]});
-  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=4,h=Math.min(.05,dt||.016)/sub;let res=true;
+function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m:linkMass(e).m,c:linkCOM(e)}));
+  const S=mechSys(V),n=V.length*3,idx=new Map(V.map((e,i)=>[e.id,i])),En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0)-GV.reduce((s,g)=>s+g.m*G*LW(g.e,g.c).y,0),
+    MS=V.map(e=>linkMass(e)),M=MS.flatMap(k=>[k.m,k.m,k.I/RA/RA]),NS=V.map(e=>Math.max(1,cSamp(cGeom(e)).length/4)),ms=i=>i==null?Infinity:MS[i].m/Math.max(1,NS[i]);
+  const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=Math.min(16,Math.max(1,Math.ceil((Math.min(.05,dt||.016))/(1/300)))),h=Math.min(.05,dt||.016)/sub;let res=true;
+  // fuerza en el punto p (mundo) de la pieza i -> fuerzas generalizadas
+  const addF=(F,i,p,fx,fy)=>{if(i==null)return;const e=V[i];F[3*i]+=fx;F[3*i+1]+=fy;F[3*i+2]+=((p.x-e.x)*fy-(p.y-e.y)*fx)/RA};
+  const velAt=(i,p)=>{if(i==null)return{x:0,y:0};const e=V[i],w=v[3*i+2]/RA;return{x:v[3*i]-w*(p.y-e.y),y:v[3*i+1]+w*(p.x-e.x)}};
+  // la rigidez de cada punto de contacto se reparte entre los puntos de la pieza (si no, una arista entera apoyada sería demasiado rígida)
+  const contact=(F,s,iA,iB,mA,mB,c)=>{const k=WC*WC*Math.min(ms(iA),ms(iB))/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
+    const meff=isFinite(mA)&&isFinite(mB)?mA*mB/(mA+mB):Math.min(mA,mB),Fn=Math.max(0,k*c.d-2*ZETA*Math.sqrt(k*1000*meff)*vn/1000),ft=MU*Fn/(vt+5);
+    const fx=Fn*c.nx-ft*tx,fy=Fn*c.ny-ft*ty;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);return Fn>0};
+  const cForces=()=>{const F=new Array(n).fill(0);let any=false;
+    for(const [A,B] of CP){const iA=idx.get(A.id),iB=idx.get(B.id),mA=iA!=null?MS[iA].m:Infinity,mB=iB!=null?MS[iB].m:Infinity,GA=cGeom(A),GB=cGeom(B);
+      for(const p of cSamp(GA)){const c=cDepth(p,GB);if(c&&contact(F,p,iA,iB,mA,mB,c))any=true}
+      for(const p of cSamp(GB)){const c=cDepth(p,GA);if(c&&contact(F,p,iB,iA,mB,mA,c))any=true}}
+    V.forEach((e,i)=>{for(const p of cSamp(cGeom(e))){const d=p.y+p.r-FLOOR;if(d>0&&contact(F,p,i,null,MS[i].m,Infinity,{d,nx:0,ny:-1}))any=true}});return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
-    const gm=Math.max(...g.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(gm<.05&&vm<2){res='';break}
-    const damp=Math.exp(-2.2*h);for(let j=0;j<n;j++)v[j]=(v[j]-g[j]/M[j]*1000*h)*damp;
+    const {F,any}=cForces(),f=g.map((x,j)=>F[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
+    const damp=Math.exp(-(any?1.2:2.2)*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*damp;
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
-    const o=snapL(),pen0=Math.max(.5,floorPen(V));let ok=false;
+    const o=snapL();let ok=false;
     for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts],0)}
-      if(!d)break;S.mv(d);ok=(!S.n||(mechProject(S)&&S.ok()))&&floorPen(V)<=pen0+1e-6;if(ok)break;backL(o)}
-    if(!ok){backL(o);v.fill(0);const f=(sprFailM.get(key)||0)+1;sprFailM.set(key,f);if(f>3)res=floorPen(V)>-8?'La pieza ha llegado al suelo':S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
+      if(!d)break;S.mv(d);ok=(!S.n||(mechProject(S)&&S.ok()))&&floorPen(V)<60;if(ok)break;backL(o)}
+    if(!ok){backL(o);v.fill(0);const fc=(sprFailM.get(key)||0)+1;sprFailM.set(key,fc);if(fc>3)res=S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
     sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true;
-    // en equilibrio (la gravedad empuja contra un fulcro, un cable tenso o el suelo): casi no se mueve durante un rato
-    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<1.5?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>40){res='';break}}
+    // en reposo (apoyada en un fulcro, colgando de un cable, sobre el suelo u otra pieza): casi no se mueve durante un rato
+    const rk='r'+key,rc=Math.max(...v.map(Math.abs))<1.5?(sprFailM.get(rk)||0)+1:0;sprFailM.set(rk,rc);if(rc>60){res='';break}}
   V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
 function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;
@@ -1318,18 +1373,20 @@ function drawTie(q,on){const px=1/view.s,A=pinA(q),B=sprB(q),d=Math.hypot(B.x-A.
   for(const P of [A,B]){ctx.beginPath();ctx.arc(P.x,P.y,4*px,0,TAU);ctx.fillStyle=css('--rope');ctx.fill()}
   if(q.b==null){const ux=(B.x-A.x)/(d||1),uy=(B.y-A.y)/(d||1);ctx.strokeStyle='#5d6a79';ctx.lineWidth=3*px;ctx.beginPath();ctx.moveTo(B.x+uy*14*px,B.y-ux*14*px);ctx.lineTo(B.x-uy*14*px,B.y+ux*14*px);ctx.stroke()}
   ctx.restore()}
+function circSetD(e,t,D){const c=circC(t),k=D/2/(c.r||1),R=attachRec(e),o=snapL(),P0=t.pts.map(p=>({...p}));for(const p of t.pts){p.x=c.x+(p.x-c.x)*k;p.y=c.y+(p.y-c.y)*k}attachApply(e,R);
+  if(!mechSettle(linkComp(e))){backL(o);const R2=attachRec(e);t.pts.forEach((p,i)=>{p.x=P0[i].x;p.y=P0[i].y});attachApply(e,R2);toast('Con esa medida el mecanismo no se puede montar')}pinSync()}
 // soldar la pieza b a la a: pasa a ser parte rígida de a
 function weldLinks(a,b){push();const tr=p=>{const q=LL(a,LW(b,p));return{x:Math.round(q.x),y:Math.round(q.y)}};
-  a.xp=[...(a.xp||[]),...PT(b).map(t=>({pts:t.pts.map(tr),closed:t.closed,w:t.w}))];a.fixed=a.fixed||b.fixed;
+  a.xp=[...(a.xp||[]),...PT(b).map(t=>({pts:t.pts.map(tr),closed:t.closed,w:t.w,circ:t.circ}))];a.fixed=a.fixed||b.fixed;
   const da=(b.ang||0)-(a.ang||0);
   for(const n of els)if(isJ(n)){if(n.a===b.id){n.pa=LL(a,LW(b,n.pa));n.a=a.id;if(n.t==='slot')n.r0-=da}
     if(n.b===b.id){if(n.t==='slot'){n.s1=LL(a,LW(b,n.s1));n.s2=LL(a,LW(b,n.s2));n.r0+=da}else n.pb=LL(a,LW(b,n.pb));n.b=a.id}}
-  els=els.filter(n=>n!==b&&!(isJ(n)&&n.a===a.id&&n.b===a.id));weldMode=null;sel={t:'el',id:a.id};pinSync();refresh();selPanel(names());toast('Piezas soldadas: ahora se mueven como una sola')}
-function unweld(e){if(!e.xp||!e.xp.length)return;push();const parts=PT(e);e.pts=parts[0].pts;e.closed=parts[0].closed;e.w=parts[0].w;e.xp=[];
+  els=els.filter(n=>n!==b&&!(isJ(n)&&n.a===a.id&&n.b===a.id));weldMode=null;ignInit();sel={t:'el',id:a.id};pinSync();refresh();selPanel(names());toast('Piezas soldadas: ahora se mueven como una sola')}
+function unweld(e){if(!e.xp||!e.xp.length)return;push();const parts=PT(e);e.pts=parts[0].pts;e.closed=parts[0].closed;e.w=parts[0].w;e.circ=parts[0].circ;e.xp=[];
   for(const t of parts.slice(1)){const W=t.pts.map(p=>LW(e,p)),cx=W.reduce((s,p)=>s+p.x,0)/W.length,cy=W.reduce((s,p)=>s+p.y,0)/W.length;
-    const n=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:W.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed:t.closed,w:t.w||24,fixed:e.fixed});
+    const n=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:W.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed:t.closed,w:t.w||24,circ:t.circ,fixed:e.fixed});
     for(const q of els)if(isJ(q))for(const [id,k] of [['a','pa'],['b','pb']])if(q[id]===e.id&&!(q.t==='slot'&&id==='b')){const w=LW(e,q[k]);if(!partHit(e,parts[0],w,1)&&partHit(n,PT(n)[0],w,1)){q[id]=n.id;q[k]=LL(n,w);if(q.t==='slot')q.r0-=e.ang||0}}}
-  pinSync();refresh();selPanel(names());toast('Piezas separadas')}
+  pinSync();ignInit();refresh();selPanel(names());toast('Piezas separadas')}
 function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
   if(p.b==null&&!els.some(l=>l.t==='link'&&l.fixed&&linkHit(l,{x,y},0))){const h=34*px,w=26*px;ctx.fillStyle='#9aa6b4';ctx.strokeStyle='#5d6a79';ctx.lineWidth=2*px;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-w/2,y+h);ctx.lineTo(x+w/2,y+h);ctx.closePath();ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(x-w*.8,y+h);ctx.lineTo(x+w*.8,y+h);ctx.lineWidth=3*px;ctx.stroke();ctx.lineWidth=1.5*px;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(x+i*w/4,y+h);ctx.lineTo(x+i*w/4-6*px,y+h+7*px);ctx.stroke()}}
@@ -1357,7 +1414,7 @@ function hit(w){const tol=14/view.s;
   for(const e of els)if(e.t==='pulley'&&!e.fixed){const B=grpBox(grpOf(e)),l=B.F.L(w);if(B.m>0&&l.x>B.x0&&l.x<B.x0+B.w&&l.y>B.yb&&l.y<B.top+B.h)return{e:grpOf(e).find(x=>x.m>0)||e,k:'el'}}
   for(const e of els)if(e.t==='winch'&&Math.hypot(w.x-e.x,w.y-e.y)<e.r1+tol)return{e,k:'el'};
   for(const e of els)if(e.t==='load'&&Math.abs(w.x-e.x)<boxW(e)/2+tol&&w.y>e.y-tol&&w.y<e.y+20+boxH(e))return{e,k:'el'};
-  {const e=sel&&sel.t==='el'&&E(sel.id);if(e&&e.t==='link')for(const t of PT(e))for(const p of t.pts){const q=LW(e,p);if(Math.hypot(w.x-q.x,w.y-q.y)<9/view.s)return{e,k:'link-v',p}}}
+  {const e=sel&&sel.t==='el'&&E(sel.id);if(e&&e.t==='link')for(const t of PT(e))if(!t.circ)for(const p of t.pts){const q=LW(e,p);if(Math.hypot(w.x-q.x,w.y-q.y)<9/view.s)return{e,k:'link-v',p}}}
   for(const e of els)if(e.t==='pin'){const q=pinA(e);if(Math.hypot(w.x-q.x,w.y-q.y)<tol+6/view.s)return{e,k:'pin'}}
   for(const e of els)if(e.t==='tie'){if(segD(w,pinA(e),sprB(e))<tol+6/view.s)return{e,k:'jx'}}
   for(const e of els)if(e.t==='spring'){const q=sprState(e);if(segD(w,q.A,q.B)<tol+8/view.s)return{e,k:'jx'}}
@@ -1383,6 +1440,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='pin'){if(h.e.b==null){push();drag={t:'pin-drag',e:h.e,moved:false};cv.classList.add('dragging')}ui();dirty=true;return}
   if(h.k==='jx'){if(h.e.t==='slot'){push();drag={t:'slot-drag',e:h.e,last:w,moved:false};cv.classList.add('dragging')}ui();dirty=true;return}
   if(h.k==='link-v'){push();drag={t:'link-v',e:h.e,p:h.p,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
+  if(h.k==='link'&&h.e.fixed){ui();dirty=true;return}
   if(h.k==='link'){push();drag={t:'link-drag',e:h.e,g:LL(h.e,w),last:w,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
   if(h.k==='hand'&&!barBody(h.e)){const T=tetherK(h.e);if(T.length){push();endSim();drag={t:'tether',e:h.e,T,off:{x:h.e.x-w.x,y:h.e.y-w.y},moved:false};cv.classList.add('dragging');ui();return}}
@@ -1499,7 +1557,7 @@ const EX={
     cables.push({id:nid++,n:[{e:v.id,k:'hook',off:0},{e:p.id,k:'wrap',s:1},{e:l.id,k:'hook'}]})},
   dos(){EX.movil();for(const e of els)e.x-=200;const w=add({t:'winch',x:900,y:300,r1:80,r2:0,R:300,th:0}),l=add({t:'load',x:980,y:900,m:50});
     cables.push({id:nid++,n:[{e:w.id,k:'drum',d:1,side:1},{e:l.id,k:'hook'}]})}};
-function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=null;endSim();EX[k]();refresh();fit()}
+function loadEx(k){if(!EX[k])return;push();els=[];cables=[];labels=[];nid=1;sel=null;endSim();EX[k]();ignInit();refresh();fit()}
 
 /* ---------- controles ---------- */
 $('labBtn').onclick=()=>setLabelMode(!labelMode);
