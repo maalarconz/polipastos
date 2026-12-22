@@ -143,8 +143,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
         <button class="btn adv" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
-        <button class="btn adv" id="aCirc" aria-pressed="false" title="Arrastra desde el centro hacia fuera para crear una pieza redonda">◯ Pieza redonda</button>
-      </div>
+          </div>
     </div>
 
     <div class="card">
@@ -929,6 +928,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
       cb.onchange=()=>{push();e.grav=cb.checked;refresh();selPanel(names())};body.appendChild(m);
       if(e.grav)body.appendChild(field('Masa (kg)',+linkMass(e).m.toFixed(2),.01,1000,.1,v=>{e.m=Math.max(.01,v)}))}
     if(PT(e).some(t=>!t.closed))body.appendChild(field('Grosor (mm)',e.w||24,4,120,1,v=>{e.w=Math.max(2,v);for(const t of e.xp||[])if(!t.closed)t.w=e.w}));
+    if(!e.circ){const b=btn('◯ Redondear','',()=>roundLink(e));b.style.width='100%';body.appendChild(b)}
     {const b=btn('✎ Modo edición (medidas y vértices)','',()=>{editId=editId===e.id?null:e.id;dirty=true;selPanel(names())});b.setAttribute('aria-pressed',editId===e.id);b.style.width='100%';body.appendChild(b)}
     const r1=document.createElement('div');r1.className='row';r1.style.flexWrap='wrap';
     r1.appendChild(btn('+ Fulcro / articulación','',()=>setPinMode(true)));
@@ -1390,6 +1390,18 @@ function drawTie(q,on){const px=1/view.s,A=pinA(q),B=sprB(q),d=Math.hypot(B.x-A.
   ctx.restore()}
 function circSetD(e,t,D){const c=circC(t),k=D/2/(c.r||1),R=attachRec(e),o=snapL(),P0=t.pts.map(p=>({...p}));for(const p of t.pts){p.x=c.x+(p.x-c.x)*k;p.y=c.y+(p.y-c.y)*k}attachApply(e,R);
   if(!mechSettle(linkComp(e))){backL(o);const R2=attachRec(e);t.pts.forEach((p,i)=>{p.x=P0[i].x;p.y=P0[i].y});attachApply(e,R2);toast('Con esa medida el mecanismo no se puede montar')}pinSync()}
+// convierte la pieza en una redonda del tamaño más parecido: placa → misma superficie; barra → diámetro = su largo
+function roundLink(e){const P=e.pts;let c,r;
+  if(e.closed&&P.length>2){let A=0,cx=0,cy=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length],k=p.x*q.y-q.x*p.y;A+=k;cx+=(p.x+q.x)*k;cy+=(p.y+q.y)*k});
+    if(Math.abs(A)>1){c={x:cx/3/A,y:cy/3/A};r=Math.sqrt(Math.abs(A)/2/Math.PI)}}
+  if(!r){let m=0,a=P[0],b=P[0];for(const p of P)for(const q of P){const d=Math.hypot(p.x-q.x,p.y-q.y);if(d>m){m=d;a=p;b=q}}c={x:(a.x+b.x)/2,y:(a.y+b.y)/2};r=Math.max(m/2,(e.w||24)/2)}
+  r=Math.max(10,Math.round(r));push();const o=snapL(),old={pts:P,closed:e.closed,circ:e.circ},J=[];
+  for(const n of els)if(isJ(n))for(const k of [n.a===e.id&&'pa',n.b===e.id&&(n.t==='slot'?'s1':'pb'),n.b===e.id&&n.t==='slot'&&'s2'])if(k)J.push([n,k,n[k],n.pb]);
+  e.pts=[...Array(36)].map((_,i)=>({x:Math.round(c.x+r*Math.cos(i*TAU/36)),y:Math.round(c.y+r*Math.sin(i*TAU/36))}));e.closed=true;e.circ=true;
+  for(const [n,k,p] of J){const dx=p.x-c.x,dy=p.y-c.y,d=Math.hypot(dx,dy);if(d>r*.9){const f=r*.9/(d||1);n[k]={x:Math.round(c.x+dx*f),y:Math.round(c.y+dy*f)}}
+    if(k==='pa'&&n.t==='pin'&&n.b==null){const q=LW(e,n.pa);n.pb={x:q.x,y:q.y}}}
+  if(!mechSettle(linkComp(e))){backL(o);Object.assign(e,old);for(const [n,k,p,pb] of J){n[k]=p;if(pb)n.pb=pb}undoStack.pop();toast('Así redondeada el mecanismo no se puede montar');return}
+  pinSync();ignInit();refresh();selPanel(names());toast('Pieza redondeada: Ø '+2*r+' mm')}
 // soldar la pieza b a la a: pasa a ser parte rígida de a
 function weldLinks(a,b){push();const tr=p=>{const q=LL(a,LW(b,p));return{x:Math.round(q.x),y:Math.round(q.y)}};
   a.xp=[...(a.xp||[]),...PT(b).map(t=>({pts:t.pts.map(tr),closed:t.closed,w:t.w,circ:t.circ}))];a.fixed=a.fixed||b.fixed;
@@ -1582,10 +1594,10 @@ $('tenBtn').setAttribute('aria-pressed',showT);$('tenBtn').onclick=()=>{showT=!s
 $('valEd').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();closeVal(true)}else if(e.key==='Escape'){e.preventDefault();closeVal(false)}});$('valEd').addEventListener('blur',()=>closeVal(true));
 $('labEd').addEventListener('input',e=>maskIn(e.target));$('labEd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();endEdit(true)}else if(e.key==='Escape'){e.preventDefault();endEdit(false)}});$('labEd').addEventListener('blur',()=>endEdit(true));
 function setJMode(k,id){setLinkMode(false);setPinMode(false);weldMode=null;jMode={k,id}}
-function setLinkMode(v,circ){linkMode=v;circMode=!!(v&&circ);if(v){pinMode=false;weldMode=null;jMode=null;if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast(circMode?'Arrastra desde el centro hacia fuera para dar el tamaño de la pieza redonda; Esc para salir':'Dibuja una barra (trazo abierto) o una placa (trazo cerrado); con Mayúsculas, tramos rectos. Esc para salir')}$('aLink').setAttribute('aria-pressed',linkMode&&!circMode);$('aCirc').setAttribute('aria-pressed',circMode);stage.classList.toggle('drawing',linkMode)}
+function setLinkMode(v,circ){linkMode=v;circMode=!!(v&&circ);if(v){pinMode=false;weldMode=null;jMode=null;if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast(circMode?'Arrastra desde el centro hacia fuera para dar el tamaño de la pieza redonda; Esc para salir':'Dibuja una barra (trazo abierto) o una placa (trazo cerrado); con Mayúsculas, tramos rectos. Esc para salir')}$('aLink').setAttribute('aria-pressed',linkMode&&!circMode);stage.classList.toggle('drawing',linkMode)}
 function setPinMode(v){pinMode=v;if(v){weldMode=null;jMode=null;if(linkMode)setLinkMode(false);if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para articularlas; Esc para salir')}}
 $('outT').onclick=()=>{const b=$('outBody'),o=b.hidden;b.hidden=!o;$('outT').setAttribute('aria-expanded',o)};
-$('aLink').onclick=()=>setLinkMode(!(linkMode&&!circMode));$('aCirc').onclick=()=>setLinkMode(!circMode,true);
+$('aLink').onclick=()=>setLinkMode(!(linkMode&&!circMode));
 addEventListener('keydown',e=>{if(e.key==='Shift'&&stroke){shiftK=true;dirty=true}if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false);if(weldMode!=null){weldMode=null;toast('Soldadura cancelada')}if(jMode){jMode=null;stroke=null;dirty=true}}});
 addEventListener('keyup',e=>{if(e.key==='Shift'&&stroke){shiftK=false;dirty=true}});
 $('drawBtn').onclick=()=>{if(!drawMode){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false)}if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
