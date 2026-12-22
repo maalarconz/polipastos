@@ -375,7 +375,8 @@ const moveBR=(b,d)=>{const cx=b.mem.reduce((s,e)=>s+e.x,0)/b.mem.length,cy=b.mem
   for(const m of b.mem){const u=m.x-cx,v=m.y-cy;m.x=cx+u*c-v*n;m.y=cy+u*n+v*c;m.ang=(m.ang||0)+d}};
 // masa × altura del centro de gravedad del cuerpo: energía potencial = −g·Σ m·y
 function cgMY(b){if(b.inc||b.bar||b.lev)return 0;if(b.mem[0].t==='load')return b.m*b.mem[0].y;const B=grpBox(b.mem);return b.mem.reduce((s,e)=>s+(e.pm||0)*e.y,0)+B.m*B.F.W({x:B.cx,y:B.top+B.h/2}).y}
-function settle(dt){for(const M of mechs())settle1(settleCtx(M),dt);settleBars();settleStatic(dt)}
+// el mecanismo que se está arrastrando (una carga o una polea) no se mueve solo; los demás siguen con la gravedad
+function settle(dt){const dg=drag&&drag.t==='move'&&drag.g?new Set(drag.g.map(e=>e.id)):null;for(const M of mechs())if(!dg||![...dg].some(id=>M.ids.has(id)))settle1(settleCtx(M),dt);if(!dg){settleBars();settleStatic(dt)}}
 // tirador libre: se desplaza en horizontal hasta que las cuerdas que tiran de él quedan en equilibrio
 function settleBars(){for(const a of ans){if(!a.ok||!a.B)continue;for(const b of a.B){if(!b.bar)continue;const e=b.mem[0],rows=a.rows,L0=rows.map(clen),Ts=rows.map(c=>a.T.get(c.id)||0),eps=1;
     e.x+=eps;const Lp=rows.map(clen);e.x-=2*eps;const Lm=rows.map(clen);e.x+=eps;const Gx=rows.reduce((s,c,i)=>s+Ts[i]*(Lp[i]-Lm[i])/(2*eps),0),k=Ts.reduce((s,t)=>s+Math.abs(t),0)/400;
@@ -1404,7 +1405,7 @@ function xfTick(dt){let any=false;for(const e of els){if(e.t==='lever'&&!hasAuto
       const p0=e.pos??.5;e.pos=p0+v*dt/e.S;if(!incOK(e)){e.pos=p0;xfVel.delete(e.id);continue}xfVel.set(e.id,v);any=true}}
   if(any){dirty=true;an=null;sprIdle=false;sprSleep.clear()}}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
-function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;
+function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed||(drag&&drag.e&&linkComp(a).includes(drag.e)))continue;
     let th;if(p.mot.type==='servo'){const cur=-((a.ang||0)-p.mot.ref)*180/Math.PI,df=p.mot.deg-cur,mx=p.mot.rpm*6*dt;if(Math.abs(df)<.02)continue;th=-Math.sign(df)*Math.min(Math.abs(df),mx)*Math.PI/180}
     else th=p.mot.dir*p.mot.rpm*TAU/60*dt;any=true;const n=Math.ceil(Math.abs(th)/(Math.PI/90))||1;
     for(let i=0;i<n;i++){const o=snapL(),c=pinA(p),an=th/n,co=Math.cos(an),si=Math.sin(an),ux=a.x-c.x,uy=a.y-c.y;a.x=c.x+co*ux-si*uy;a.y=c.y+si*ux+co*uy;a.ang=(a.ang||0)+an;
@@ -1748,9 +1749,10 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
   if(hold){if(S){const D=S.D,rate=(D.t==='hand'||D.t==='lever'?300:1.5)*spd/100,dq=hold*S.dir*rate*dt,n=Math.ceil(Math.abs(dq)/(D.t==='hand'||D.t==='lever'?20:.05))||1;let ok=true;for(let i=0;i<n&&ok;i++)ok=step(S,dq/n);
       if(!ok){toast(hold>0?'No puede subir más':'No puede bajar más');hold=0}if(t-uiT>120){uiT=t;an=null;ui()}}else{toast(an.msg||'No se puede simular');hold=0}}
   if(fall){fallStep(dt);if(fall&&t-uiT>120){uiT=t;an=null;ui()}}
-  else if(!(drag&&drag.t==='move')&&!stroke)settle(dt);
-  ropeSync();if(!fall&&!drag){motTick(dt);xfTick(dt)}
-  if((!drag||dragLink())&&!stroke&&!sprIdle)sprTick(dt);
+  else settle(dt);
+  // la gravedad, los muelles y los motores siguen mientras se arrastra o se dibuja cualquier cosa
+  ropeSync();if(!fall){motTick(dt);xfTick(dt)}
+  if(!sprIdle)sprTick(dt);
   if(dirty){dirty=false;if(!an)analyzeAll();draw()}requestAnimationFrame(frame)}
 
 // al abrir o refrescar la página: lienzo en blanco y modo básico
