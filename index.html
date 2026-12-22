@@ -254,7 +254,7 @@ function bodies(){const m=new Map();
 function mechs(){const B=bodies(),own=new Map();for(const b of B)for(const m of b.mem)own.set(m.id,b.k);
   const par=new Map(),f=x=>{while(par.get(x)!==x)x=par.get(x);return x},mk=x=>{if(!par.has(x))par.set(x,x)},un=(a,b)=>{mk(a);mk(b);par.set(f(a),f(b))};
   for(const b of B)mk(b.k);
-  for(const c of cables){if(ropeEnd(c))continue;const ck='c'+c.id;mk(ck);for(const n of c.n){const e=E(n.e);if(!e)continue;const k=own.get(e.id)||(e.t==='hand'||e.t==='bar'||e.t==='lever'||(e.t==='winch'&&n.k==='drum')?'d'+e.id:null);if(k)un(ck,k)}}
+  for(const c of cables){if(ropeEnd(c))continue;const ck='c'+c.id;mk(ck);for(const n of c.n){const e=E(n.e);if(!e)continue;const k=own.get(e.id)||(e.t==='hand'||e.t==='link'||e.t==='bar'||e.t==='lever'||(e.t==='winch'&&n.k==='drum')?'d'+e.id:null);if(k)un(ck,k)}}
   const g=new Map(),get=r=>{if(!g.has(r))g.set(r,{B:[],cs:[],ds:[],keys:[],ids:new Set()});return g.get(r)};
   for(const b of B){const o=get(f(b.k));o.B.push(b);o.keys.push(b.k);for(const m of b.mem)o.ids.add(m.id)}
   for(const c of cables){if(ropeEnd(c))continue;const o=get(f('c'+c.id));o.cs.push(c);for(const n of c.n)o.ids.add(n.e)}
@@ -436,7 +436,7 @@ const save=()=>JSON.stringify({els:els.filter(e=>!e.hid),cables,nid,labels});
 function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();refresh()}
 function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
-function refresh(){dirty=true;sprIdle=false;sprSleep.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
+function refresh(){dirty=true;sprIdle=false;sprSleep.clear();ropeCtx.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
 function add(o){o.id=nid++;if(o.t==='pulley'&&o.grp==null)o.grp=o.id;els.push(o);return o}
 function centerW(){return{x:(W/2-view.x)/view.s,y:(H/2-view.y)/view.s}}
 function addPiece(t){push();endSim();const c=centerW(),x=Math.round(c.x/10)*10;let e;
@@ -1283,7 +1283,7 @@ function drawSpring(q,on){const px=1/view.s,{A,B,L,dx,F}=sprState(q);if(L<1)retu
 // extremo de una ranura o un muelle: con Mayúsculas, en ángulos de 15°
 function jEnd(st){const a=st[0],b=st.at(-1);if(!shiftK)return b;const d=Math.hypot(b.x-a.x,b.y-a.y),g=Math.round(Math.atan2(b.y-a.y,b.x-a.x)/(Math.PI/12))*Math.PI/12;return{x:a.x+d*Math.cos(g),y:a.y+d*Math.sin(g)}}
 // los muelles tiran o empujan: al soltar, las piezas se aceleran según su masa (acero de 10 mm de espesor), rebotan y se amortiguan; uniones, ranuras, cables y topes se respetan
-let sprSleep=new Set(),sprIdle=false,sprMoved=false,sprVel=new Map(),sprFail=0;
+let sprRP=[],sprSleep=new Set(),sprIdle=false,sprMoved=false,sprVel=new Map(),sprFail=0;
 function linkMass(e){let A=0,R2=0,N=0;for(const t of PT(e)){const P=t.pts;if(t.closed){let a=0;for(let i=0,j=P.length-1;i<P.length;j=i++)a+=P[j].x*P[i].y-P[i].x*P[j].y;A+=Math.abs(a)/2}
     else for(let i=1;i<P.length;i++)A+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);for(const p of P){R2+=p.x*p.x+p.y*p.y;N++}}
   const m=e.m>0?e.m:Math.max(.05,A*10*7.85e-6);return{m,I:m*Math.max(100,R2/Math.max(1,N)/3)}}
@@ -1326,7 +1326,7 @@ function contactPairs(){const L=els.filter(e=>e.t==='link'),Gm=new Map(L.map(e=>
 function hitsFixed(V){if(V.some(x=>edOn(x.id)))return false;const F=els.filter(f=>f.t==='link'&&f.fixed);for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
 const floorPen=V=>{let m=0;for(const e of V)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
 let sprFailM=new Map();
-function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filter(e=>e.t==='link'&&e.grav&&!e.fixed);const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};
+function sprTick(dt){const RP=ropePulls();sprRP=RP;const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=[...new Set([...els.filter(e=>e.t==='link'&&e.grav&&!e.fixed),...RP.map(r=>r.e).filter(e=>!e.fixed)])];const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};
   const free=x=>!x.fixed&&!motDriven(x)&&x!==dragLink()&&!edOn(x.id),{P:CP,Gm}=contactPairs(),Cp=CP.flatMap(([a,b])=>[a,b]).filter(free);
   if(!S0.length&&!Gp.length&&!Cp.length)return done();
   const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp,...Cp].flatMap(linkComp))].filter(free);if(!all.length)return done();
@@ -1334,12 +1334,14 @@ function sprTick(dt){const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=els.filte
   const par=new Map(all.map(e=>[e.id,e.id])),fd=x=>{while(par.get(x)!==x)x=par.get(x);return x},un=(a,b)=>{if(par.has(a)&&par.has(b))par.set(fd(a),fd(b))};
   for(const e of all)for(const c of linkComp(e))un(e.id,c.id);for(const [a,b] of CP)un(a.id,b.id);
   const gm=new Map();for(const e of all){const r=fd(e.id);if(!gm.has(r))gm.set(r,[]);gm.get(r).push(e)}
-  let moving=false,msg='';for(const V of gm.values()){const ids=new Set(V.map(e=>e.id)),gk=[...ids].sort().join(',');if(sprSleep.has(gk))continue;const r=dynGroup(V,S0.filter(q=>ids.has(q.a)||ids.has(q.b)),CP.filter(([a,b])=>ids.has(a.id)||ids.has(b.id)),dt);if(r===true)moving=true;else{sprSleep.add(gk);if(r)msg=r}}
-  pinSync();dirty=true;if(!moving)done(msg)}
+  const o0=snapL(),q0=snap();let moving=false,msg='';for(const V of gm.values()){const ids=new Set(V.map(e=>e.id)),gk=[...ids].sort().join(',');if(sprSleep.has(gk))continue;const r=dynGroup(V,S0.filter(q=>ids.has(q.a)||ids.has(q.b)),CP.filter(([a,b])=>ids.has(a.id)||ids.has(b.id)),dt);if(r===true)moving=true;else{sprSleep.add(gk);if(r)msg=r}}
+  pinSync();if(RP.length&&!ropeFollow()){backL(o0);for(const e of els){const o=q0.get(e.id);if(o&&e.t!=='link'){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}pinSync();for(const r of RP)for(const x of linkComp(r.e))sprVel.delete(x.id);moving=false;msg=msg||'Se ha parado en un tope'}
+  dirty=true;if(!moving)done(msg)}
 // un paso de la dinámica de un grupo: true = sigue moviéndose; '' = en reposo; texto = parado en un tope
 function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({e,m:linkMass(e).m,c:linkCOM(e)}));
   const S=mechSys(V),n=V.length*3,idx=new Map(V.map((e,i)=>[e.id,i])),En=()=>S0.reduce((s,q)=>{const d=sprState(q).dx;return s+q.k/1000*d*d/2},0)-GV.reduce((s,g)=>s+g.m*G*LW(g.e,g.c).y,0),
-    MS=V.map(e=>linkMass(e)),M=MS.flatMap(k=>[k.m,k.m,k.I/RA/RA]),NS=V.map(e=>Math.max(1,cSamp(cGeom(e)).length/4)),ms=i=>i==null?Infinity:MS[i].m/Math.max(1,NS[i]);
+    XF=new Array(V.length*3).fill(0),MS=V.map(e=>linkMass(e)),M=MS.flatMap(k=>[k.m,k.m,k.I/RA/RA]),SQ=M.map(Math.sqrt),NS=V.map(e=>Math.max(1,cSamp(cGeom(e)).length/4)),ms=i=>i==null?Infinity:MS[i].m/Math.max(1,NS[i]);
+  for(const r of sprRP){const i=V.indexOf(r.e);if(i<0)continue;const e=V[i];XF[3*i]+=r.fx;XF[3*i+1]+=r.fy;XF[3*i+2]+=((r.p.x-e.x)*r.fy-(r.p.y-e.y)*r.fx)/RA}
   const v=V.flatMap(e=>sprVel.get(e.id)||[0,0,0]),sub=Math.min(20,Math.max(1,Math.ceil((Math.min(.05,dt||.016))/(1/400)))),h=Math.min(.05,dt||.016)/sub;let res=true;
   // fuerza en el punto p (mundo) de la pieza i -> fuerzas generalizadas
   const addF=(F,i,p,fx,fy)=>{if(i==null)return;const e=V[i];F[3*i]+=fx;F[3*i+1]+=fy;F[3*i+2]+=((p.x-e.x)*fy-(p.y-e.y)*fx)/RA};
@@ -1360,12 +1362,13 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
     CN=new Array(V.length).fill(0);for(const [,a,b] of L){if(a!=null)CN[a]++;if(b!=null)CN[b]++}
     let any=false;for(const [p,a,b,c] of L)if(contact(F,p,a,b,0,0,c))any=true;return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
-    const {F,any}=cForces(),f=g.map((x,j)=>F[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
+    const {F,any}=cForces(),f=g.map((x,j)=>F[j]+XF[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
     // amortiguación: fuerte en las piezas que tocan algo (se asientan sin temblar), moderada en el aire (muelles y péndulos se calman en pocos segundos)
     const dA=Math.exp(-6*h),dF=Math.exp(-3*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*(CN[(j/3)|0]?dA:dF);
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
     const o=snapL();let ok=false;
-    for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map(x=>x*W)),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts],0)}
+    // proyección sobre las uniones ponderada con la masa (si no, con varias fuerzas el equilibrio sale desplazado)
+    for(const sc of [1,.5,.25,.1,.03]){const ts=t.map(x=>x*sc);let d=ts;if(S.n){const W=60,J=S.jac().map(r=>r.map((x,j)=>x*W/SQ[j])),r=S.res().map(x=>-x*W),I=[...Array(n)].map((_,i)=>{const x=new Array(n).fill(0);x[i]=1;return x});d=dls([...J,...I],[...r,...ts.map((x,j)=>x*SQ[j])],0);if(d)d=d.map((x,j)=>x/SQ[j])}
       if(!d)break;S.mv(d);ok=(!S.n||(mechProject(S)&&S.ok()))&&floorPen(V)<60;if(ok)break;backL(o)}
     if(!ok){backL(o);v.fill(0);const fc=(sprFailM.get(key)||0)+1;sprFailM.set(key,fc);if(fc>3)res=S0.some(q=>Math.abs(sprState(q).dx)>.5)||GV.length?'Se ha parado en un tope':'';break}
     sprFailM.set(key,0);V.forEach((e,i)=>{const q=o.get(e.id);v[3*i]=(e.x-q.x)/h;v[3*i+1]=(e.y-q.y)/h;v[3*i+2]=((e.ang||0)-(q.ang||0))*RA/h});sprMoved=true;
@@ -1501,7 +1504,17 @@ function dropHand(d){const h=d.t==='move'?d.g[0]:d.e;if(!h||h.t!=='hand'||!(d.t=
   els=els.filter(e=>e!==h);if(sel&&sel.id===h.id)sel=null;d.moved=true;endSim();toast('Cuerda enganchada a '+(names().get(T.id)||'la pieza'))}
 /* cuerda de poleas enganchada a una pieza rígida: para la pieza es un cable (solo tira) desde el punto donde la cuerda deja la polea vecina,
    con la longitud que le queda a la cuerda (su longitud total menos el resto del recorrido hasta la mano). Se guardan como cables ocultos (hid) */
-function ropeEnd(c){const a=E(c.n[0].e),z=E(c.n[c.n.length-1].e);return a&&a.t==='link'?{i:0,e:a}:z&&z.t==='link'?{i:c.n.length-1,e:z}:null}
+function ropeEnd(c){const a=E(c.n[0].e),z=E(c.n[c.n.length-1].e);return a&&a.t==='link'&&z&&z.t==='hand'?{i:0,e:a}:z&&z.t==='link'&&a&&a.t==='hand'?{i:c.n.length-1,e:z}:null}
+// cuerda de una pieza rígida que sostiene cargas o poleas móviles: la pieza hace de «mano» del mecanismo de poleas
+const linkDrv=M=>M.ds.find(d=>d.e.t==='link');let ropeCtx=new Map();
+function ropeMechs(){return mechs().filter(M=>linkDrv(M)&&M.ds.length===1)}
+// fuerza que la cuerda hace sobre cada pieza (N, hacia la cuerda) en el punto donde está enganchada
+function ropePulls(){const R=[];for(const M of ropeMechs()){const D=linkDrv(M),a=analyze(M);if(!a.ok||!(a.F>0))continue;const u=handDir(D.e);if(!u)continue;
+    const c=u.c,p=path(c),g=c.n[0].e===D.e.id?p.g[0]:p.g[p.g.length-1];R.push({e:D.e,p:{x:g.x,y:g.y},fx:-u.x*a.F,fy:-u.y*a.F,F:a.F})}return R}
+// las cargas y poleas siguen a la pieza (la cuerda no cambia de longitud); false si alguna no puede (tope)
+function ropeFollow(){for(const M of ropeMechs()){const rows=M.cs.filter(c=>path(c));let C=ropeCtx.get(M.key);if(!C||C.rows.length!==rows.length){C={rows,L0:rows.map(clen)};ropeCtx.set(M.key,C)}
+    if(!M.B.length)continue;const h0=minHookSeg(),b0=boxPen();if(!newtonY(M.B,rows,C.L0)){return false}const h1=minHookSeg();
+    if(!bounds({B:M.B,D:{t:'-',e:{}}})||minSeg()<4||(h1<HOOK_MIN&&h1<h0-.01)||boxPen()>Math.max(0,b0+.01))return false}return true}
 function ropeSync(){const keep=new Set();
   for(const c of cables){const r=ropeEnd(c);if(!r)continue;const p=path(c);if(!p)continue;if(c.L==null)c.L=Math.round(p.len);
     const S=r.i===0?p.segs[0]:p.segs[p.segs.length-1],an=r.i===0?S.p2:S.p1,lp=c.n[r.i].lp||{x:0,y:0},sl=Math.hypot(S.p2.x-S.p1.x,S.p2.y-S.p1.y);
@@ -1553,7 +1566,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     // la mano tira de la cuerda y la cuerda de la pieza; si la pieza no puede seguir, la mano se queda donde llegó
     for(let i=n;i>0;i--){const o=snapL(),px=h.x,py=h.y;h.x+=(tx-h.x)/i;h.y+=(ty-h.y)/i;ropeSync();const V=r?linkComp(r.e):[];if(minSeg()<4||(V.length&&(!mechSettle(V)||hitsFixed(V)))){backL(o);h.x=px;h.y=py;ropeSync();break}}
     pinSync();sprIdle=false;sprSleep.clear();drag.moved=h.x!==ox||h.y!==oy||drag.moved;dirty=true}
-  else if(drag.t==='link-drag'){const e=drag.e,o0=snapL();sprIdle=false;sprSleep.clear();sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);if(hitsFixed(linkComp(e))){backL(o0);pinSync()}drag.last=w;drag.moved=true;dirty=true}
+  else if(drag.t==='link-drag'){const e=drag.e,o0=snapL(),q0=snap();sprIdle=false;sprSleep.clear();sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);if(hitsFixed(linkComp(e))||(sprRP.length||ropeMechs().length)&&!ropeFollow()){backL(o0);for(const x of els){const o=q0.get(x.id);if(o&&x.t!=='link'){x.x=o.x;x.y=o.y;x.th=o.th;x.ang=o.ang;x.pos=o.pos}}pinSync()}drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='link-v'){const e=drag.e,q=LL(e,w),o=snapL(),old={x:drag.p.x,y:drag.p.y};moveVerts(e,[drag.p],Math.round(q.x)-drag.p.x,Math.round(q.y)-drag.p.y);
     if(!mechSettle(linkComp(e))){backL(o);moveVerts(e,[drag.p],old.x-drag.p.x,old.y-drag.p.y)}pinSync();drag.moved=true;dirty=true}
   else if(drag.t==='slot-drag'){const q=drag.e,a=E(q.a),dx=w.x-drag.last.x,dy=w.y-drag.last.y;
@@ -1711,7 +1724,7 @@ refresh();
   for(const u of ['ejercicios/'+encodeURIComponent(n)+'.json']){try{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)continue;const t=await r.text();JSON.parse(t);load(t);undoStack.length=0;fit();toast('Ejercicio «'+n+'» cargado');return}catch(e){}}
   toast('No se encontró el ejercicio «'+n+'»')})();
 resize();ui();requestAnimationFrame(frame);
-if(location.hash==='#test')window.__t={get idle(){return sprIdle},get vel(){return sprVel},toS,hot,LW,get drag(){return drag},get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
+if(location.hash==='#test')window.__t={get rp(){return sprRP.map(r=>[r.F,r.fx,r.fy,r.p])},get idle(){return sprIdle},get vel(){return sprVel},toS,hot,LW,get drag(){return drag},get els(){return els},levSetPhi,levSetDist,levSetSeg,ch:()=>refresh(),path,load,save,get cables(){return cables},get ans(){return ans},dbg:()=>{const a=ans.find(a=>a.stat);if(!a)return 'nostat';const st=a.stat,e=st.e,rows=st.rows,L0=rows.map(clen),Bn=[...a.B,{k:'by',mem:[e],m:0,ax:'y'}];const x0=e.x;e.x+=.5;const ok=newtonY(Bn,rows,L0);const r=[ok,e.x,e.y,a.B[0].mem[0].y,rows.map(clen),L0];return JSON.stringify(r)}};
 }
 </script>
 </body>
