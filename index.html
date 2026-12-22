@@ -437,7 +437,7 @@ const save=()=>JSON.stringify({els:els.filter(e=>!e.hid),cables,nid,labels});
 function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();protoIf();refresh()}
 function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
-function refresh(){dirty=true;sprIdle=false;sprSleep.clear();ropeCtx.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
+function refresh(){dirty=true;sprIdle=false;sprSleep.clear();ropeCtx.clear();sprXF.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
 function add(o){o.id=nid++;if(o.t==='pulley'&&o.grp==null)o.grp=o.id;els.push(o);return o}
 function centerW(){return{x:(W/2-view.x)/view.s,y:(H/2-view.y)/view.s}}
 function addPiece(t){push();endSim();const c=centerW(),x=Math.round(c.x/10)*10;let e;
@@ -584,7 +584,7 @@ const hasAuto=e=>e.f.some(f=>f.kind==='F'&&f.auto);
 // estado de la palanca en los mecanismos: 'drv' (la mueve su fuerza calculada), 'body' (la mueve una mano o torno) o null (sola)
 function levRole(e){for(const a of ans){if(a.D&&a.D.e===e)return{role:'drv',a};if(a.B&&a.B.some(b=>b.lev&&b.mem[0]===e))return{role:'body',a}}return{role:null}}
 function levExt(a){if(!a||!a.rows||!a.D||a.D.t!=='lever')return 0;const{Jq}=jac(a.B,a.D,a.rows);return-a.rows.reduce((s,c,i)=>s+(a.T.get(c.id)||0)*(Jq[i]||0),0)*1000}
-function levState(e){const R=levRole(e);if(R.role==='drv')return{...levSolve(e,levExt(R.a)),role:'drv'};if(R.role==='body')return{...levSolve(e,0,false),role:'body'};return{...levSolve(e,0),role:null}}
+function levState(e){const R=levRole(e),xt=xfOf(e.id).tau;if(R.role==='drv')return{...levSolve(e,levExt(R.a)+xt),role:'drv'};if(R.role==='body')return{...levSolve(e,0,false),role:'body'};return{...levSolve(e,xt),role:null}}
 // género (con una fuerza y una resistencia)
 function levClass(e){const F=e.f.filter(f=>f.kind==='F'),R=e.f.filter(f=>f.kind==='R');if(F.length!==1||R.length!==1)return null;const a=levFs(e),f=F[0].s,r=R[0].s,btw=(x,y,z)=>(x-y)*(z-y)<0;
   return btw(f,a,r)?1:btw(a,r,f)?2:btw(a,f,r)?3:null}
@@ -1337,6 +1337,7 @@ function sprTick(dt){const RP=ropePulls();sprRP=RP;const S0=els.filter(e=>e.t===
   const par=new Map(all.map(e=>[e.id,e.id])),fd=x=>{while(par.get(x)!==x)x=par.get(x);return x},un=(a,b)=>{if(par.has(a)&&par.has(b))par.set(fd(a),fd(b))};
   for(const e of all)for(const c of linkComp(e))un(e.id,c.id);for(const [a,b] of CP)un(a.id,b.id);
   const gm=new Map();for(const e of all){const r=fd(e.id);if(!gm.has(r))gm.set(r,[]);gm.get(r).push(e)}
+  {const ks=new Set([...gm.values()].map(V=>V.map(e=>e.id).sort().join(',')));for(const k of [...sprXF.keys()])if(!ks.has(k))sprXF.delete(k)}
   const o0=snapL(),q0=snap();let moving=false,msg='';for(const V of gm.values()){const ids=new Set(V.map(e=>e.id)),gk=[...ids].sort().join(',');if(sprSleep.has(gk))continue;const r=dynGroup(V,S0.filter(q=>ids.has(q.a)||ids.has(q.b)),CP.filter(([a,b])=>ids.has(a.id)||ids.has(b.id)),dt);if(r===true)moving=true;else{sprSleep.add(gk);if(r)msg=r}}
   pinSync();if(RP.length&&!ropeFollow()){backL(o0);for(const e of els){const o=q0.get(e.id);if(o&&e.t!=='link'){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}pinSync();for(const r of RP)for(const x of linkComp(r.e))sprVel.delete(x.id);moving=false;msg=msg||'Se ha parado en un tope'}
   dirty=true;if(!moving)done(msg)}
@@ -1355,23 +1356,27 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
   const contact=(F,s,iA,iB,mA,mB,c)=>{const sa=mpt(iA,s,c),sb=mpt(iB,s,c),k=WC*WC*Math.min(sa,sb)/1000,va=velAt(iA,s),vb=velAt(iB,s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*c.nx+ry*c.ny,tx=rx-vn*c.nx,ty=ry-vn*c.ny,vt=Math.hypot(tx,ty);
     const meff=isFinite(sa)&&isFinite(sb)?sa*sb/(sa+sb):Math.min(sa,sb),cap=meff/1000/h,
       dmp=Math.sign(vn)*Math.min(2*ZETA*Math.sqrt(k*1000*meff)/1000*Math.abs(vn),cap*Math.abs(vn)),Fn=Math.max(0,k*c.d-dmp),
-      fx=Fn*c.nx,fy=Fn*c.ny;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);if(Fn>0)FR.push({s,iA,iB,Fn,nx:c.nx,ny:c.ny});return Fn>0};
+      fx=Fn*c.nx,fy=Fn*c.ny;addF(F,iA,s,fx,fy);addF(F,iB,s,-fx,-fy);lastF={fx,fy};if(Fn>0)FR.push({s,iA,iB,Fn,nx:c.nx,ny:c.ny});return Fn>0};
   // rozamiento como impulso después de mover las velocidades: frena el deslizamiento como mucho hasta pararlo (rozamiento estático: no se arrastra poco a poco por una rampa)
-  let FR=[];const addJ=(i,p,jx,jy)=>{if(i==null)return;const e=V[i];v[3*i]+=jx*1000/MS[i].m;v[3*i+1]+=jy*1000/MS[i].m;v[3*i+2]+=((p.x-e.x)*jy-(p.y-e.y)*jx)*RA/MS[i].I*1000};
+  let FR=[],lastF={fx:0,fy:0},XC=new Map(),Tsim=0;const addJ=(i,p,jx,jy)=>{if(i==null)return;const e=V[i];v[3*i]+=jx*1000/MS[i].m;v[3*i+1]+=jy*1000/MS[i].m;v[3*i+2]+=((p.x-e.x)*jy-(p.y-e.y)*jx)*RA/MS[i].I*1000};
   const friction=()=>{for(const q of FR){const va=velAt(q.iA,q.s),vb=velAt(q.iB,q.s),rx=va.x-vb.x,ry=va.y-vb.y,vn=rx*q.nx+ry*q.ny,tx=rx-vn*q.nx,ty=ry-vn*q.ny,vt=Math.hypot(tx,ty);if(vt<1e-6)continue;
       const ux=tx/vt,uy=ty/vt,ta=mpt(q.iA,q.s,{nx:ux,ny:uy},1),tb=mpt(q.iB,q.s,{nx:ux,ny:uy},1),mt=isFinite(ta)&&isFinite(tb)?ta*tb/(ta+tb):Math.min(ta,tb),J=Math.min(MU*q.Fn*h,vt*mt/1000);
       addJ(q.iA,q.s,-J*ux,-J*uy);addJ(q.iB,q.s,J*ux,J*uy)}};
   const cForces=()=>{const F=new Array(n).fill(0),L=[];
     for(const [A,B] of CP){const iA=idx.get(A.id),iB=idx.get(B.id),GA=cGeom(A),GB=cGeom(B);
-      for(const p of cSamp(GA)){const c=cDepth(p,GB);if(c)L.push([p,iA,iB,c])}
-      for(const p of cSamp(GB)){const c=cDepth(p,GA);if(c)L.push([p,iB,iA,c])}}
+      for(const p of cSamp(GA)){const c=cDepth(p,GB);if(c)L.push([p,iA,iB,c,A,B])}
+      for(const p of cSamp(GB)){const c=cDepth(p,GA);if(c)L.push([p,iB,iA,c,B,A])}}
     V.forEach((e,i)=>{for(const p of cSamp(cGeom(e))){const d=p.y+p.r-FLOOR;if(d>0)L.push([p,i,null,{d,nx:0,ny:-1}])}});
     FR=[];CN=new Array(V.length).fill(0);for(const [,a,b] of L){if(a!=null)CN[a]++;if(b!=null)CN[b]++}
-    let any=false;for(const [p,a,b,c] of L)if(contact(F,p,a,b,0,0,c))any=true;return{F,any}};
+    let any=false;for(const [p,a,b,c,A,B] of L){if(contact(F,p,a,b,0,0,c))any=true;
+      // fuerza que las piezas hacen sobre una palanca o la carga de un plano inclinado (para que reaccionen)
+      if(lastF.fx||lastF.fy)for(const [X,sg] of [[A,1],[B,-1]])if(X&&(X.t==='lever'||X.t==='incline')){const fx=sg*lastF.fx,fy=sg*lastF.fy;let o=XC.get(X.id);if(!o)XC.set(X.id,o={tau:0,I:0,fu:0});
+        if(X.t==='lever'){const rx=p.x-X.x,ry=p.y-X.y;o.tau+=(rx*fy-ry*fx)*h;o.I+=Math.hypot(fx,fy)/G*(rx*rx+ry*ry)*h}else if(inRampBox(X,p,25)){const r=ramp(X);o.fu+=(fx*r.u.x+fy*r.u.y)*h}}}
+    return{F,any}};
   for(let it=0;it<sub;it++){const e0=En(),g=new Array(n);for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=.01;S.mv(d);const e1=En();d[j]=-.01;S.mv(d);g[j]=(e1-e0)/.01}
     const {F,any}=cForces(),f=g.map((x,j)=>F[j]+XF[j]-x),fm=Math.max(...f.map(Math.abs)),vm=Math.max(...v.map(Math.abs));if(fm<.05&&vm<2&&!any){res='';break}
     // amortiguación: fuerte en las piezas que tocan algo (se asientan sin temblar), moderada en el aire (muelles y péndulos se calman en pocos segundos)
-    const dA=Math.exp(-6*h),dF=Math.exp(-3*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*(CN[(j/3)|0]?dA:dF);friction();
+    const dA=Math.exp(-6*h),dF=Math.exp(-3*h);for(let j=0;j<n;j++)v[j]=(v[j]+f[j]/M[j]*1000*h)*(CN[(j/3)|0]?dA:dF);friction();Tsim+=h;
     let t=v.map(x=>x*h);const tm=Math.max(...t.map(Math.abs));if(tm>40)t=t.map(x=>x*40/tm);
     const o=snapL();let ok=false;
     // proyección sobre las uniones ponderada con la masa (si no, con varias fuerzas el equilibrio sale desplazado)
@@ -1384,7 +1389,20 @@ function dynGroup(V,S0,CP,dt){const key=V[0].id,GV=V.filter(e=>e.grav).map(e=>({
     // quieta: en 0,3 s ninguna pieza se ha desplazado más de medio milímetro (aunque tiemble un poco por los choques)
     const pk2='p'+key;let W=sprFailM.get(pk2);const far=!W||V.some(e=>{const q=W.ref.get(e.id);return !q||Math.abs(e.x-q.x)>2.5||Math.abs(e.y-q.y)>2.5||Math.abs((e.ang||0)-(q.ang||0))>.01});
     if(far){W={ref:snapL(),t:0};sprFailM.set(pk2,W)}else{W.t+=h;if(W.t>.3){res='';break}}}
-  V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));return res}
+  V.forEach((e,i)=>sprVel.set(e.id,res===true?v.slice(3*i,3*i+3):[0,0,0]));
+  {const gk=V.map(e=>e.id).sort().join(','),M=new Map();if(Tsim>0)for(const [k,o] of XC)M.set(k,{tau:o.tau/Tsim,I:o.I/Tsim,fu:o.fu/Tsim});sprXF.set(gk,M)}return res}
+// fuerzas medias de las piezas sobre palancas y planos (por grupo, para que se mantengan mientras el grupo está en reposo)
+let sprXF=new Map();const xfOf=id=>{const o={tau:0,I:0,fu:0};for(const M of sprXF.values()){const q=M.get(id);if(q){o.tau+=q.tau;o.I+=q.I;o.fu+=q.fu}}return o};
+// palanca sin fuerza calculada: gira con el peso de las piezas apoyadas (y sus fuerzas), hasta un tope; plano: la carga se mueve si la empujan lo bastante
+let xfVel=new Map();
+function xfTick(dt){let any=false;for(const e of els){if(e.t==='lever'&&!hasAuto(e)&&levRole(e).role==null){const x=xfOf(e.id);if(!x.I&&!xfVel.get(e.id))continue;
+      const tau=x.tau+levSolve(e,0,false).tk,I=x.I+1e5;let w=xfVel.get(e.id)||0;w=(w+tau*1000/I*dt)*Math.exp(-3*dt);if(Math.abs(w)<1e-3&&Math.abs(tau)<50){xfVel.delete(e.id);continue}
+      const o=e.ang||0;e.ang=o+w*dt;if(!levOK(e)){e.ang=o;xfVel.set(e.id,0);continue}xfVel.set(e.id,w);any=true}
+    else if(e.t==='incline'&&!cables.some(c=>c.n.some(n=>n.e===e.id))){const fu=xfOf(e.id).fu;let v=xfVel.get(e.id)||0;if(!fu&&!v)continue;const r=ramp(e),P=(e.m||0)*G,Px=P*r.n,Fr=(e.mu||0)*P*r.c,m=Math.max(.1,e.m||0);
+      // la mano del plano sujeta el peso; para moverla, el empujón tiene que vencer el rozamiento
+      let net=fu;if(v>0)net-=Fr;else if(v<0)net+=Fr;else if(Math.abs(net)<=Fr)net=0;else net-=Math.sign(net)*Fr;v=(v+net/m*1000*dt)*Math.exp(-2*dt);if(Math.abs(v)<2&&!net){xfVel.delete(e.id);continue}
+      const p0=e.pos??.5;e.pos=p0+v*dt/e.S;if(!incOK(e)){e.pos=p0;xfVel.delete(e.id);continue}xfVel.set(e.id,v);any=true}}
+  if(any){dirty=true;an=null;sprIdle=false;sprSleep.clear()}}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
 function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed)continue;
     let th;if(p.mot.type==='servo'){const cur=-((a.ang||0)-p.mot.ref)*180/Math.PI,df=p.mot.deg-cur,mx=p.mot.rpm*6*dt;if(Math.abs(df)<.02)continue;th=-Math.sign(df)*Math.min(Math.abs(df),mx)*Math.PI/180}
@@ -1731,7 +1749,7 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
       if(!ok){toast(hold>0?'No puede subir más':'No puede bajar más');hold=0}if(t-uiT>120){uiT=t;an=null;ui()}}else{toast(an.msg||'No se puede simular');hold=0}}
   if(fall){fallStep(dt);if(fall&&t-uiT>120){uiT=t;an=null;ui()}}
   else if(!(drag&&drag.t==='move')&&!stroke)settle(dt);
-  ropeSync();if(!fall&&!drag)motTick(dt);
+  ropeSync();if(!fall&&!drag){motTick(dt);xfTick(dt)}
   if((!drag||dragLink())&&!stroke&&!sprIdle)sprTick(dt);
   if(dirty){dirty=false;if(!an)analyzeAll();draw()}requestAnimationFrame(frame)}
 
