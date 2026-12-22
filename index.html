@@ -1299,7 +1299,8 @@ const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.
 const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
 /* ---------- choques entre piezas y con el suelo (fuerzas de contacto tipo muelle muy rígido, con amortiguación y rozamiento) ---------- */
 const MU=.6,ZETA=1,WC=300;// rozamiento, amortiguación del choque y rigidez (ω² · masa)
-function cGeom(e){return PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}))}
+// un plano inclinado (rampa y su carga) es un obstáculo fijo para las piezas rígidas
+function cGeom(e){if(e.t==='lever')return[{W:e.pts.map(p=>levW(e,p)),closed:false,r:(e.th||24)/2}];if(e.t==='incline'){const r=ramp(e),h=r.bw/2,P=(a,b)=>({x:r.C.x+r.u.x*a+r.N.x*b,y:r.C.y+r.u.y*a+r.N.y*b});return[{W:[r.V,r.T,r.R],closed:true,r:0},{W:[P(-h,0),P(h,0),P(h,r.bh),P(-h,r.bh)],closed:true,r:0}]}return PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}))}
 function cBox(Gm){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of Gm)for(const p of g.W){x0=Math.min(x0,p.x-g.r);y0=Math.min(y0,p.y-g.r);x1=Math.max(x1,p.x+g.r);y1=Math.max(y1,p.y+g.r)}return{x0,y0,x1,y1}}
 function cSamp(Gm){const S=[];for(const g of Gm){const W=g.W,n=g.closed?W.length:W.length-1,sp=g.closed?30:Math.max(10,g.r*1.2);
     for(let i=0;i<n;i++){const a=W[i],b=W[(i+1)%W.length],L=Math.hypot(b.x-a.x,b.y-a.y),k=Math.max(1,Math.ceil(L/sp));for(let j=0;j<k;j++)S.push({x:a.x+(b.x-a.x)*j/k,y:a.y+(b.y-a.y)*j/k,r:g.r})}
@@ -1317,19 +1318,19 @@ let ovIgn=new Set();const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 const joined=(a,b)=>els.some(n=>(n.t==='pin'||n.t==='slot')&&((n.a===a.id&&n.b===b.id)||(n.a===b.id&&n.b===a.id)));
 function overlap(A,B,GA,GB){if(!GA)GA=cGeom(A);if(!GB)GB=cGeom(B);const a=cBox(GA),b=cBox(GB);if(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0)return false;
   return cSamp(GA).some(p=>{const c=cDepth(p,GB);return c&&c.d>.5})||cSamp(GB).some(p=>{const c=cDepth(p,GA);return c&&c.d>.5})}
-function ignInit(){ovIgn=new Set();const L=els.filter(e=>e.t==='link');for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(overlap(L[i],L[j]))ovIgn.add(pk(L[i].id,L[j].id))}
+function ignInit(){ovIgn=new Set();const L=els.filter(e=>e.t==='link'||e.t==='incline'||e.t==='lever');for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(overlap(L[i],L[j]))ovIgn.add(pk(L[i].id,L[j].id))}
 // parejas de piezas que se están tocando ahora (al menos una puede moverse)
-function contactPairs(){const L=els.filter(e=>e.t==='link'),Gm=new Map(L.map(e=>[e.id,cGeom(e)])),Bx=new Map(L.map(e=>[e.id,cBox(Gm.get(e.id))])),P=[];
-  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(A.fixed&&B.fixed)continue;const a=Bx.get(A.id),b=Bx.get(B.id);
+function contactPairs(){const L=els.filter(e=>e.t==='link'||e.t==='incline'||e.t==='lever'),Gm=new Map(L.map(e=>[e.id,cGeom(e)])),Bx=new Map(L.map(e=>[e.id,cBox(Gm.get(e.id))])),P=[];
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j],fx=e=>e.fixed||e.t!=='link';if(fx(A)&&fx(B))continue;const a=Bx.get(A.id),b=Bx.get(B.id);
     // margen: las piezas que están a punto de tocarse ya entran en el cálculo (si no, en un fotograma se meten mucho una en otra y salen disparadas)
     const k=pk(A.id,B.id),mg=40;if(a.x1+mg<b.x0||b.x1+mg<a.x0||a.y1+mg<b.y0||b.y1+mg<a.y0){ovIgn.delete(k);continue}if(joined(A,B))continue;
     const ov=!(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0)&&overlap(A,B,Gm.get(A.id),Gm.get(B.id));if(ov&&(edOn(A.id)||edOn(B.id)))ovIgn.add(k);if(ovIgn.has(k)){if(!ov)ovIgn.delete(k);continue}P.push([A,B])}return{P,Gm}}
 // ¿alguna de las piezas V se mete en una pieza fija? (los motores y el arrastre no pueden atravesarlas)
-function hitsFixed(V){if(V.some(x=>edOn(x.id)))return false;const F=els.filter(f=>f.t==='link'&&f.fixed);for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
+function hitsFixed(V){if(V.some(x=>edOn(x.id)))return false;const F=els.filter(f=>(f.t==='link'&&f.fixed)||f.t==='incline'||f.t==='lever');for(const x of V)for(const f of F){if(f===x||joined(x,f)||ovIgn.has(pk(x.id,f.id)))continue;if(overlap(x,f))return true}return false}
 const floorPen=V=>{let m=0;for(const e of V)for(const t of PT(e))for(const p of t.pts)m=Math.max(m,LW(e,p).y-(FLOOR-(t.closed?0:(t.w||24)/2)));return m};
 let sprFailM=new Map();
 function sprTick(dt){const RP=ropePulls();sprRP=RP;const S0=els.filter(e=>e.t==='spring'&&E(e.a)),Gp=[...new Set([...els.filter(e=>e.t==='link'&&e.grav&&!e.fixed),...RP.map(r=>r.e).filter(e=>!e.fixed)])];const done=msg=>{sprIdle=true;sprVel.clear();sprFailM.clear();if(sprMoved){sprMoved=false;try{localStorage.setItem(KEY,save())}catch(e){}ui();if(msg&&!drag)toast(msg)}};
-  const free=x=>!x.fixed&&!motDriven(x)&&x!==dragLink()&&!edOn(x.id),{P:CP,Gm}=contactPairs(),Cp=CP.flatMap(([a,b])=>[a,b]).filter(free);
+  const free=x=>x.t==='link'&&!x.fixed&&!motDriven(x)&&x!==dragLink()&&!edOn(x.id),{P:CP,Gm}=contactPairs(),Cp=CP.flatMap(([a,b])=>[a,b]).filter(free);
   if(!S0.length&&!Gp.length&&!Cp.length)return done();
   const all=[...new Set([...S0.flatMap(q=>[E(q.a),q.b!=null?E(q.b):null].filter(Boolean)),...Gp,...Cp].flatMap(linkComp))].filter(free);if(!all.length)return done();
   // grupos: piezas unidas entre sí o que se están tocando se mueven juntas; cada grupo, por su cuenta
