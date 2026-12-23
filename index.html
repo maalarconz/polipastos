@@ -1455,7 +1455,7 @@ function weldLinks(a,b){push();const tr=p=>{const q=LL(a,LW(b,p));return{x:Math.
 function subLinks(a,b){const inP=(e)=>{const P=PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}));
     return p=>P.some(g=>{if(g.closed)return inPoly(p,g.W);for(let i=0;i+1<g.W.length;i++){const A=g.W[i],B=g.W[i+1],dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((p.x-A.x)*dx+(p.y-A.y)*dy)/L2));if(Math.hypot(p.x-A.x-u*dx,p.y-A.y-u*dy)<=g.r)return true}return false})};
   const ia=inP(a),ib=inP(b),bx=cBox(cGeom(a)),bb=cBox(cGeom(b));if(bx.x1<bb.x0||bb.x1<bx.x0||bx.y1<bb.y0||bb.y1<bx.y0){toast('Las piezas no se tocan: no hay nada que restar');weldMode=null;subMode=null;return}
-  const gs=Math.max(1.5,Math.max(bx.x1-bx.x0,bx.y1-bx.y0)/260),x0=bx.x0-gs,y0=bx.y0-gs,nx=Math.ceil((bx.x1-bx.x0)/gs)+2,ny=Math.ceil((bx.y1-bx.y0)/gs)+2,IN=new Uint8Array(nx*ny);
+  const D=Math.max(bx.x1-bx.x0,bx.y1-bx.y0),OV=[a,b].flatMap(e=>PT(e).flatMap(t=>t.pts.map(p=>LW(e,p)))),gs=Math.max(1.5,D/260),x0=bx.x0-gs,y0=bx.y0-gs,nx=Math.ceil((bx.x1-bx.x0)/gs)+2,ny=Math.ceil((bx.y1-bx.y0)/gs)+2,IN=new Uint8Array(nx*ny);
   let cnt=0,tot=0;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const p={x:x0+(i+.5)*gs,y:y0+(j+.5)*gs};if(ia(p)){tot++;if(!ib(p)){IN[j*nx+i]=1;cnt++}}}
   if(!cnt){toast('Quedaría vacía: no se puede restar');subMode=null;return}if(cnt===tot){toast('Las piezas no se solapan: no hay nada que restar');subMode=null;return}
   // bordes entre casillas dentro y fuera, encadenados en contornos cerrados
@@ -1468,7 +1468,11 @@ function subLinks(a,b){const inP=(e)=>{const P=PT(e).map(t=>({W:t.pts.map(p=>LW(
   // simplificar (Douglas-Peucker) para quitar los escalones de la rejilla
   const dp=(P,t)=>{if(P.length<3)return P;let m=0,ix=0;const A=P[0],B=P.at(-1),dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1;for(let i=1;i<P.length-1;i++){const d=Math.abs((P[i].x-A.x)*dy-(P[i].y-A.y)*dx)/L;if(d>m){m=d;ix=i}}
     return m>t?[...dp(P.slice(0,ix+1),t).slice(0,-1),...dp(P.slice(ix),t)]:[A,B]};
-  const simp=P=>{let f=0,d=-1;for(let i=0;i<P.length;i++){const q=Math.hypot(P[i].x-P[0].x,P[i].y-P[0].y);if(q>d){d=q;f=i}}const a1=dp(P.slice(0,f+1),gs*.8),a2=dp([...P.slice(f),P[0]],gs*.8);return[...a1.slice(0,-1),...a2.slice(0,-1)]};
+  const simp=P=>{let f=0,d=-1;for(let i=0;i<P.length;i++){const q=Math.hypot(P[i].x-P[0].x,P[i].y-P[0].y);if(q>d){d=q;f=i}}const t=Math.max(gs*1.3,D*.008),a1=dp(P.slice(0,f+1),t),a2=dp([...P.slice(f),P[0]],t);let Q=[...a1.slice(0,-1),...a2.slice(0,-1)];
+    // las esquinas vuelven a caer justo en los vértices de las piezas originales; fuera puntos repetidos y casi alineados
+    Q=Q.map(p=>{let b=null,bd=(gs*2.5)**2;for(const v of OV){const d=(v.x-p.x)**2+(v.y-p.y)**2;if(d<bd){bd=d;b=v}}return b?{...b}:p});
+    for(let ch=true;ch&&Q.length>3;){ch=false;for(let i=0;i<Q.length&&Q.length>3;i++){const A=Q[(i+Q.length-1)%Q.length],B=Q[i],C=Q[(i+1)%Q.length],l1=Math.hypot(B.x-A.x,B.y-A.y),l2=Math.hypot(C.x-B.x,C.y-B.y);
+        if(l1<1e-6||l2<1e-6||Math.abs((B.x-A.x)*(C.y-B.y)-(B.y-A.y)*(C.x-B.x))/(l1*l2)<.03){Q.splice(i,1);ch=true;i--}}}return Q};
   const area=P=>P.reduce((s,p,i)=>{const q=P[(i+1)%P.length];return s+p.x*q.y-q.x*p.y},0)/2;
   let S=loops.map(simp).filter(P=>P.length>2&&Math.abs(area(P))>gs*gs*4);if(!S.length){toast('No se puede restar');return}
   const sg=Math.sign(area(S.reduce((m,P)=>Math.abs(area(P))>Math.abs(area(m))?P:m))),outs=S.filter(P=>Math.sign(area(P))===sg).sort((p,q)=>Math.abs(area(q))-Math.abs(area(p))),holes=S.filter(P=>Math.sign(area(P))!==sg);
