@@ -188,6 +188,8 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 <script>
 {
 const G=9.81,TAU=Math.PI*2,FLOOR=1500,KEY='polipastos-v1';
+// lo que había guardado antes de arrancar (al arrancar se sobrescribe): para recuperar el último mecanismo al recargar
+const BOOT=(()=>{try{return{lv:localStorage.getItem('polipastos-nivel'),st:localStorage.getItem(KEY)}}catch(e){return{}}})();
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 let els=[],cables=[],nid=1,sel=null,spd=100;// spd: velocidad fija de Subir/Bajar
@@ -1759,7 +1761,9 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
 refresh();
 // ?ejercicioX (o ?f=ejercicioX) abre ejercicios/ejercicioX.json (carpeta junto a index.html); 404.html convierte /polipastos/ejercicioX en ?ejercicioX
 (async()=>{const q=new URLSearchParams(location.search);let n=q.get('f')||q.get('ejercicio')||(location.search.length>1&&!location.search.includes('=')?decodeURIComponent(location.search.slice(1)):'');
-  n=(n||'').trim().replace(/\.json$/i,'');if(!n)return;if(!/^[\w\-. áéíóúñüÁÉÍÓÚÑÜ]+$/.test(n)||n.includes('..')){toast('Nombre de ejercicio no válido');return}
+  n=(n||'').trim().replace(/\.json$/i,'');
+  // sin ejercicio en la dirección: al recargar la página vuelve el último mecanismo dibujado (y el nivel en el que estabas)
+  if(!n){if(location.hash==='#test')return;try{const lv=BOOT.lv;setLevel(lv==='prototipos'?'pro':lv!=='avanzado');const t=BOOT.st;if(t){const d=JSON.parse(t);if((d.els||[]).length||(d.cables||[]).length){load(t);undoStack.length=0;fit()}}}catch(e){}return}if(!/^[\w\-. áéíóúñüÁÉÍÓÚÑÜ]+$/.test(n)||n.includes('..')){toast('Nombre de ejercicio no válido');return}
   for(const u of ['ejercicios/'+encodeURIComponent(n)+'.json']){try{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)continue;const t=await r.text();JSON.parse(t);load(t);undoStack.length=0;fit();toast('Ejercicio «'+n+'» cargado');return}catch(e){}}
   toast('No se encontró el ejercicio «'+n+'»')})();
 resize();ui();requestAnimationFrame(frame);
