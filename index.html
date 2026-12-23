@@ -985,21 +985,24 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     s.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',(e.b!=null)===(i===1));b.onclick=()=>{if((e.b!=null)===(i===1))return;const w=pinA(e);
       if(i===0){push();e.b=null;e.pb={x:Math.round(w.x),y:Math.round(w.y)};refresh();selPanel(names());return}
       const o=els.filter(l=>l.t==='link'&&l.id!==e.a&&linkHit(l,w,16/view.s)).reverse()[0];if(!o){toast('Aquí no hay otra pieza con la que articularla');return}push();e.b=o.id;e.pb=LL(o,w);refresh();selPanel(names())}});body.appendChild(s);
-    if(e.b==null){const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Motor en este fulcro';const cb=m.querySelector('input');cb.checked=!!e.mot;
-      cb.onchange=()=>{push();e.mot=cb.checked?{dir:1,rpm:10,on:false}:undefined;refresh();selPanel(names())};body.appendChild(m);
+    {const m=document.createElement('label');m.className='row';m.style.gap='8px';m.innerHTML='<input type="checkbox"> Motor en '+(e.b==null?'este fulcro':'esta articulación');const cb=m.querySelector('input');cb.checked=!!e.mot;
+      cb.onchange=()=>{push();e.mot=cb.checked?{dir:1,rpm:10,on:false,drv:'a'}:undefined;refresh();selPanel(names())};body.appendChild(m);
+      if(e.mot&&e.b!=null){const k=document.createElement('div');k.className='row';const A=nm.get(e.a)||'Pieza',B=nm.get(e.b)||'Pieza';k.innerHTML='<div class="seg" role="group" aria-label="Qué pieza gira" style="flex:1"><button></button><button></button></div>';
+        const bs=k.querySelectorAll('button');bs[0].textContent='Gira '+A+' respecto a '+B;bs[1].textContent='Gira '+B+' respecto a '+A;
+        bs.forEach((b,i)=>{const dr=i?'b':'a';b.setAttribute('aria-pressed',(e.mot.drv||'a')===dr);b.onclick=()=>{if((e.mot.drv||'a')===dr)return;push();const r0=motRel(e);e.mot.drv=dr;e.mot.ref=-(e.mot.ref||0);if(e.mot.cur!=null)e.mot.cur=-e.mot.cur;if(e.mot.type==='servo')e.mot.deg=-e.mot.deg;refresh();selPanel(names())}});body.appendChild(k)}
       if(e.mot){const k=document.createElement('div');k.className='row';k.innerHTML='<div class="seg" role="group" aria-label="Tipo de motor" style="flex:1"><button>Motor</button><button>Servomotor</button></div>';
         k.querySelectorAll('button').forEach((b,i)=>{const sv=e.mot.type==='servo';b.setAttribute('aria-pressed',sv===(i===1));b.onclick=()=>{if(sv===(i===1))return;push();const a=E(e.a);
-          e.mot=i?{type:'servo',deg:0,ref:a?a.ang||0:0,rpm:e.mot.rpm||10,dir:1,on:true}:{dir:1,rpm:e.mot.rpm||10,on:false};refresh();selPanel(names())}});body.appendChild(k)}
-      if(e.mot&&e.mot.type==='servo'){const a=E(e.a),cur=a?-((a.ang||0)-e.mot.ref)*180/Math.PI:0;
+          e.mot=i?{type:'servo',deg:0,ref:motRel(e),rpm:e.mot.rpm||10,dir:1,on:true,drv:e.mot.drv}:{dir:1,rpm:e.mot.rpm||10,on:false,drv:e.mot.drv};refresh();selPanel(names())}});body.appendChild(k)}
+      if(e.mot&&e.mot.type==='servo'){const cur=-(motRel(e)-e.mot.ref)*180/Math.PI;
         body.appendChild(field('Posición (°)',e.mot.deg,-180,180,1,v=>{e.mot.deg=Math.max(-360,Math.min(360,v))}));
         body.appendChild(field('Velocidad (rpm)',e.mot.rpm,.1,120,.5,v=>{e.mot.rpm=Math.max(.1,Math.min(120,v))}));
-        g.appendChild(btn('0° = posición actual','',()=>{push();const a=E(e.a);if(a){e.mot.ref=a.ang||0;e.mot.deg=0}refresh();selPanel(names())}));
+        g.appendChild(btn('0° = posición actual','',()=>{push();e.mot.ref=motRel(e);e.mot.deg=0;e.mot.cur=null;refresh();selPanel(names())}));
         const p=document.createElement('p');p.className='empty';p.innerHTML='Posición actual: <span id="servoCur">'+nf(Math.abs(cur)<.05?0:cur,1)+'</span>°. ';p.append('El servomotor gira la pieza hasta el ángulo indicado y la mantiene ahí (positivo = antihorario ↺, medido desde la posición 0°).');body.appendChild(p)}
       else if(e.mot){const r=document.createElement('div');r.className='row';r.innerHTML='<div class="seg" role="group" aria-label="Sentido de giro" style="flex:1"><button>↻ Horario</button><button>↺ Antihorario</button></div>';
         r.querySelectorAll('button').forEach((b,i)=>{b.setAttribute('aria-pressed',(e.mot.dir<0)===(i===1));b.onclick=()=>{e.mot.dir=i?-1:1;refresh();selPanel(names())}});body.appendChild(r);
         body.appendChild(field('Velocidad (rpm)',e.mot.rpm,.1,120,.5,v=>{e.mot.rpm=Math.max(.1,Math.min(120,v))}));
-        g.appendChild(btn(e.mot.on?'⏸ Parar motor':'▶ Arrancar motor','',()=>{e.mot.on=!e.mot.on;refresh();selPanel(names())}))}}
-    if(!(e.b==null&&e.mot)){const p=document.createElement('p');p.className='empty';p.textContent=e.b==null?'Fulcro: la pieza gira alrededor de este punto fijo. Arrástralo para cambiarlo de sitio.':'Articulación: une las dos piezas en este punto; pueden girar una respecto a la otra.';body.appendChild(p)}
+        g.appendChild(btn(e.mot.on?'⏸ Parar motor':'▶ Arrancar motor','',()=>{e.mot.on=!e.mot.on;e.mot.cur=null;refresh();selPanel(names())}))}}
+    if(!e.mot){const p=document.createElement('p');p.className='empty';p.textContent=e.b==null?'Fulcro: la pieza gira alrededor de este punto fijo. Arrástralo para cambiarlo de sitio.':'Articulación: une las dos piezas en este punto; pueden girar una respecto a la otra.';body.appendChild(p)}
     g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
   if(e.t==='pulley'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Tipo de polea"><button>Fija</button><button>Móvil</button></div>';
     const [bf,bm]=s.querySelectorAll('button');bf.setAttribute('aria-pressed',!!e.fixed);bm.setAttribute('aria-pressed',!e.fixed);
@@ -1245,11 +1248,12 @@ function mechSys(V){const idx=new Map(V.map((e,i)=>[e.id,i])),ids=new Set(V.map(
     for(const p of pins){const rx=new Array(n).fill(0),ry=new Array(n).fill(0),a=E(p.a);if(a)dP(a,p.pa,1,rx,ry);if(p.b!=null){const b=E(p.b);if(b)dP(b,p.pb,-1,rx,ry)}J.push(rx,ry)}return J};
   const mv=d=>V.forEach((e,i)=>{e.x+=d[3*i];e.y+=d[3*i+1];e.ang=(e.ang||0)+d[3*i+2]/RA});
   const slots=els.filter(p=>(p.t==='slot'||p.t==='tie')&&(ids.has(p.a)||(p.b!=null&&ids.has(p.b)))),meshes=els.filter(p=>p.t==='mesh'&&(ids.has(p.a)||ids.has(p.b)));
-  const sres=()=>{const r=[];for(const q of meshes)r.push(...meshRes(q));for(const q of slots){if(q.t==='tie'){const d=tieLen(q);r.push(d>q.L?d-q.L:0);continue}const g=slotG(q);r.push(g.d);if(!q.rot)r.push(((E(q.a).ang||0)-(q.b!=null?E(q.b).ang||0:0)-q.r0)*RA)}return r};
-  const jac2=()=>{const J=jac();if(!slots.length&&!meshes.length)return J;const n=V.length*3,r0=sres(),R=r0.map(()=>new Array(n).fill(0)),h=1e-3;
+  const mpins=pins.filter(p=>p.b!=null&&p.mot&&p.mot.on&&p.mot.cur!=null);
+  const sres=()=>{const r=[];for(const q of meshes)r.push(...meshRes(q));for(const p of mpins)r.push((motRel(p)-p.mot.cur)*RA);for(const q of slots){if(q.t==='tie'){const d=tieLen(q);r.push(d>q.L?d-q.L:0);continue}const g=slotG(q);r.push(g.d);if(!q.rot)r.push(((E(q.a).ang||0)-(q.b!=null?E(q.b).ang||0:0)-q.r0)*RA)}return r};
+  const jac2=()=>{const J=jac();if(!slots.length&&!meshes.length&&!mpins.length)return J;const n=V.length*3,r0=sres(),R=r0.map(()=>new Array(n).fill(0)),h=1e-3;
     for(let j=0;j<n;j++){const d=new Array(n).fill(0);d[j]=h;mv(d);const r1=sres();d[j]=-h;mv(d);r1.forEach((v,k)=>R[k][j]=(v-r0[k])/h)}return[...J,...R]};
   const ok=()=>meshes.every(meshOK)&&slots.every(q=>{if(q.t==='tie')return true;const g=slotG(q);return g.t>-1&&g.t<g.L+1});
-  return{V,pins,slots,n:pins.length+slots.length+meshes.length,res:()=>[...res(),...sres()],jac:jac2,mv,ok}}
+  return{V,pins,slots,n:pins.length+slots.length+meshes.length+mpins.length,res:()=>[...res(),...sres()],jac:jac2,mv,ok}}
 // geometría de una ranura: extremos en el mundo, distancia (con signo) del punto que desliza a la recta y posición t a lo largo de ella
 function slotG(q){const b=q.b!=null?E(q.b):null,S1=b?LW(b,q.s1):q.s1,S2=b?LW(b,q.s2):q.s2,A=pinA(q),L=Math.hypot(S2.x-S1.x,S2.y-S1.y)||1,ux=(S2.x-S1.x)/L,uy=(S2.y-S1.y)/L;
   return{S1,S2,A,L,ux,uy,t:(A.x-S1.x)*ux+(A.y-S1.y)*uy,d:-(A.x-S1.x)*uy+(A.y-S1.y)*ux}}
@@ -1377,6 +1381,9 @@ function linkCOM(e){let sx=0,sy=0,sw=0;for(const t of PT(e)){const P=t.pts;if(t.
       if(Math.abs(a)>1){const A=Math.abs(a)/2;sx+=cx/(3*a)*A;sy+=cy/(3*a)*A;sw+=A}}
     else for(let i=1;i<P.length;i++){const L=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y)*(t.w||24);sx+=(P[i].x+P[i-1].x)/2*L;sy+=(P[i].y+P[i-1].y)/2*L;sw+=L}}
   return sw?{x:sx/sw,y:sy/sw}:{x:0,y:0}}
+// motor en un fulcro (gira la pieza respecto al fondo) o en una articulación (gira la pieza D respecto a la pieza R, mot.drv='a'|'b')
+const motD=p=>p.b!=null&&p.mot&&p.mot.drv==='b'?E(p.b):E(p.a),motR=p=>p.b==null?null:motD(p)===E(p.a)?E(p.b):E(p.a);
+const motRel=p=>{const D=motD(p),R=motR(p);return D?(D.ang||0)-(R?R.ang||0:0):0};
 const motDriven=e=>els.some(p=>p.t==='pin'&&p.b==null&&p.a===e.id&&p.mot&&p.mot.on);
 // pieza que se está arrastrando: mientras la sujetas no se mueve por sí sola, pero el resto (gravedad, muelles) sigue actuando
 const dragLink=()=>drag&&(drag.t==='link-drag'||drag.t==='link-v')?drag.e:drag&&drag.t==='pin-drag'?{id:-1}:null;
@@ -1487,15 +1494,20 @@ function xfTick(dt){let any=false;for(const e of els){if(e.t==='lever'&&!hasAuto
       const p0=e.pos??.5;e.pos=p0+v*dt/e.S;if(!incOK(e)){e.pos=p0;xfVel.delete(e.id);continue}xfVel.set(e.id,v);any=true}}
   if(any){dirty=true;an=null;sprIdle=false;sprSleep.clear()}}
 // motor en un fulcro: gira la pieza a la velocidad indicada; el resto del mecanismo la sigue
-function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.b==null&&p.mot&&p.mot.on){const a=E(p.a);if(!a||a.fixed||(drag&&drag.e&&linkComp(a).includes(drag.e)))continue;
-    let th;if(p.mot.type==='servo'){const cur=-((a.ang||0)-p.mot.ref)*180/Math.PI,df=p.mot.deg-cur,mx=p.mot.rpm*6*dt;if(Math.abs(df)<.02)continue;th=-Math.sign(df)*Math.min(Math.abs(df),mx)*Math.PI/180}
+function motTick(dt){let any=false;for(const p of els)if(p.t==='pin'&&p.mot&&p.mot.on){const a=motD(p),R=motR(p);if(!a||(p.b!=null&&!R))continue;if(p.b!=null&&p.mot.cur==null)p.mot.cur=motRel(p);
+    if(a.fixed&&(!R||R.fixed))continue;if(drag&&drag.e&&linkComp(a).includes(drag.e))continue;
+    let th;if(p.mot.type==='servo'){const cur=-(motRel(p)-p.mot.ref)*180/Math.PI,df=p.mot.deg-cur,mx=p.mot.rpm*6*dt;if(Math.abs(df)<.02)continue;th=-Math.sign(df)*Math.min(Math.abs(df),mx)*Math.PI/180}
     else th=p.mot.dir*p.mot.rpm*TAU/60*dt;any=true;const n=Math.ceil(Math.abs(th)/(Math.PI/90))||1;
-    for(let i=0;i<n;i++){const o=snapL(),c=pinA(p),an=th/n,co=Math.cos(an),si=Math.sin(an),ux=a.x-c.x,uy=a.y-c.y;a.x=c.x+co*ux-si*uy;a.y=c.y+si*ux+co*uy;a.ang=(a.ang||0)+an;
-      const P=pinA(p);a.x+=p.pb.x-P.x;a.y+=p.pb.y-P.y;
-      const V=linkComp(a).filter(x=>!x.fixed&&x!==a&&!motDriven(x));let ok=true;if(V.length){const S=mechSys(V);ok=mechProject(S)&&S.ok()}
-      if(ok){const S2=mechSys([a,...V]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()&&!hitsFixed([a,...V])}
-      if(!ok){backL(o);if(p.mot.type==='servo'){p.mot.deg=Math.round(-((a.ang||0)-p.mot.ref)*180/Math.PI);toast('El servomotor no puede llegar: el mecanismo ha llegado a un tope')}else{p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope')}ui();break}}}
-  if(any){pinSync();sprIdle=false;sprSleep.clear();dirty=true;const sc=$('servoCur'),pn=sel&&E(sel.id);if(sc&&pn&&pn.mot&&pn.mot.type==='servo'&&E(pn.a)){const c=-((E(pn.a).ang||0)-pn.mot.ref)*180/Math.PI;sc.textContent=nf(Math.abs(c)<.05?0:c,1)}}return any}
+    for(let i=0;i<n;i++){const o=snapL(),an=th/n,c0=p.mot.cur;
+      if(p.b==null){const c=pinA(p),co=Math.cos(an),si=Math.sin(an),ux=a.x-c.x,uy=a.y-c.y;a.x=c.x+co*ux-si*uy;a.y=c.y+si*ux+co*uy;a.ang=(a.ang||0)+an;const P=pinA(p);a.x+=p.pb.x-P.x;a.y+=p.pb.y-P.y}
+      else{p.mot.cur+=an;// gira la pieza D alrededor de la articulación; si D no puede moverse, gira la otra en sentido contrario
+        const X=a.fixed?R:a;rotAbout(X,pinA(p),X===a?an:-an)}
+      const X=p.b!=null&&a.fixed?R:a,V=linkComp(a).filter(x=>!x.fixed&&x!==X&&!motDriven(x));let ok=true;if(V.length){const S=mechSys(V);ok=mechProject(S)&&S.ok()}
+      // en una articulación, si el resto no puede seguir con la pieza girada, se recoloca todo el conjunto (también la pieza que gira)
+      if(!ok&&p.b!=null){backL(o);p.mot.cur=c0+an;const W=linkComp(a).filter(x=>!x.fixed&&!motDriven(x));const S=mechSys(W);ok=mechProject(S)&&S.ok()}
+      if(ok){const W=[X,...V].filter(x=>!x.fixed),S2=mechSys(W.length?W:[X]);ok=Math.max(0,...S2.res().map(Math.abs))<.6&&S2.ok()&&!hitsFixed(W)}
+      if(!ok){backL(o);p.mot.cur=c0;if(p.mot.type==='servo'){p.mot.deg=Math.round(-(motRel(p)-p.mot.ref)*180/Math.PI);toast('El servomotor no puede llegar: el mecanismo ha llegado a un tope')}else{p.mot.on=false;toast('El motor se ha parado: el mecanismo ha llegado a un tope')}ui();break}}}
+  if(any){pinSync();sprIdle=false;sprSleep.clear();dirty=true;const sc=$('servoCur'),pn=sel&&E(sel.id);if(sc&&pn&&pn.mot&&pn.mot.type==='servo'&&E(pn.a)){const c=-(motRel(pn)-pn.mot.ref)*180/Math.PI;sc.textContent=nf(Math.abs(c)<.05?0:c,1)}}return any}
 // cable entre dos piezas (o una pieza y un punto fijo): no se puede estirar más de su longitud L, pero puede quedar flojo
 const tieLen=q=>{const A=pinA(q),B=sprB(q);return Math.hypot(B.x-A.x,B.y-A.y)};
 function finishTie(a0,p1,p2){if(Math.hypot(p2.x-p1.x,p2.y-p1.y)<30){toast('Arrastra desde la pieza hasta el otro extremo del cable');return}
@@ -1571,10 +1583,10 @@ function unweld(e){if(!e.xp||!e.xp.length)return;push();const parts=PT(e);e.pts=
 function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
   if(p.b==null&&!els.some(l=>l.t==='link'&&l.fixed&&linkHit(l,{x,y},0))){const h=34*px,w=26*px;ctx.fillStyle='#9aa6b4';ctx.strokeStyle='#5d6a79';ctx.lineWidth=2*px;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-w/2,y+h);ctx.lineTo(x+w/2,y+h);ctx.closePath();ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(x-w*.8,y+h);ctx.lineTo(x+w*.8,y+h);ctx.lineWidth=3*px;ctx.stroke();ctx.lineWidth=1.5*px;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(x+i*w/4,y+h);ctx.lineTo(x+i*w/4-6*px,y+h+7*px);ctx.stroke()}}
-  if(p.b==null&&p.mot&&p.mot.type==='servo'){const R=20*px,col='#1f9d55',a=E(p.a),c=a?linkCOM(a):{x:1,y:0},T=p.mot.ref-p.mot.deg*Math.PI/180+Math.atan2(c.y-p.pa.y,c.x-p.pa.x);
+  if(p.mot&&p.mot.type==='servo'){const R=20*px,col='#1f9d55',a=motD(p),Rb=motR(p),pl=a&&a.id===p.a?p.pa:p.pb,c=a?linkCOM(a):{x:1,y:0},T=(Rb?Rb.ang||0:0)+p.mot.ref-p.mot.deg*Math.PI/180+Math.atan2(c.y-pl.y,c.x-pl.x);
     ctx.strokeStyle=col;ctx.lineWidth=3*px;ctx.beginPath();ctx.arc(x,y,R,0,TAU);ctx.stroke();ctx.lineWidth=2*px;ctx.setLineDash([4*px,3*px]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(T)*(R+12*px),y+Math.sin(T)*(R+12*px));ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle=col;ctx.font=`700 ${12*px}px Barlow`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('S'+(noVals?'':' '+nf(p.mot.deg,0)+'°'),x+R+6*px,y-R+2*px)}
-  else if(p.b==null&&p.mot){const R=20*px,d=p.mot.dir,ph=p.mot.on?performance.now()/1000*Math.min(6,p.mot.rpm/6)*d:0,a0=-Math.PI*.9+ph,a1=a0+Math.PI*1.4,col='#1f9d55';
+  else if(p.mot){const R=20*px,d=p.mot.dir,ph=p.mot.on?performance.now()/1000*Math.min(6,p.mot.rpm/6)*d:0,a0=-Math.PI*.9+ph,a1=a0+Math.PI*1.4,col='#1f9d55';
     ctx.strokeStyle=col;ctx.lineWidth=3*px;ctx.beginPath();ctx.arc(x,y,R,a0,a1);ctx.stroke();const ae=d>0?a1:a0,tx=-Math.sin(ae)*d,ty=Math.cos(ae)*d,ex=x+Math.cos(ae)*R,ey=y+Math.sin(ae)*R,nx=Math.cos(ae),ny=Math.sin(ae);
     ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(ex+tx*9*px,ey+ty*9*px);ctx.lineTo(ex-tx*2*px+nx*6*px,ey-ty*2*px+ny*6*px);ctx.lineTo(ex-tx*2*px-nx*6*px,ey-ty*2*px-ny*6*px);ctx.closePath();ctx.fill();
     ctx.font=`700 ${12*px}px Barlow`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('M',x+R+10*px,y-R+2*px);if(p.mot.on)dirty=true}
