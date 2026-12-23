@@ -143,8 +143,8 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn adv" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
-        <button class="btn adv" id="aImg" title="Carga una foto o un dibujo como fondo: se puede mover y cambiar de tamaño">🖼 Imagen de fondo</button><input type="file" id="imgIn" accept="image/*" hidden>
-        <button class="btn adv proto" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
+        <button class="btn adv proto" id="aImg" title="Carga una foto o un dibujo como fondo: se puede mover y cambiar de tamaño">+ Imagen de fondo</button><input type="file" id="imgIn" accept="image/*" hidden>
+        <button class="btn adv proto" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">+ Pieza rígida</button>
           </div>
     </div>
 
@@ -784,9 +784,9 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
     for(let x=Math.floor(a.x/40)*40;x<b.x;x+=40){ctx.moveTo(x,y0);ctx.lineTo(x+(y1-y0),y1)}ctx.stroke();ctx.lineWidth=3*px;ctx.beginPath();ctx.moveTo(a.x,y0===-70?0:FLOOR);ctx.lineTo(b.x,y0===-70?0:FLOOR);ctx.stroke()}
   const isSel=e=>sel&&sel.t==='el'&&sel.id===e.id;
   // imágenes de fondo, en un marco fino
-  for(const e of els)if(e.t==='img'){const im=imgOf(e.ref),fw=Math.max(4,Math.min(e.w,e.h)*.012);ctx.fillStyle='#fff';ctx.fillRect(e.x-fw,e.y-fw,e.w+2*fw,e.h+2*fw);
+  const drawImgs=front=>{for(const e of els)if(e.t==='img'&&!!e.front===front){const im=imgOf(e.ref),fw=Math.max(4,Math.min(e.w,e.h)*.012);ctx.fillStyle='#fff';ctx.fillRect(e.x-fw,e.y-fw,e.w+2*fw,e.h+2*fw);
     if(im&&im.complete)ctx.drawImage(im,e.x,e.y,e.w,e.h);ctx.strokeStyle=isSel(e)?css('--out'):'#8a7350';ctx.lineWidth=isSel(e)?3*px:Math.max(1.5*px,fw*.35);ctx.strokeRect(e.x-fw,e.y-fw,e.w+2*fw,e.h+2*fw);
-    if(isSel(e)){const r=9*px;ctx.fillStyle=css('--out');for(const [qx,qy] of [[e.x,e.y],[e.x+e.w,e.y],[e.x,e.y+e.h],[e.x+e.w,e.y+e.h]])ctx.fillRect(qx-r,qy-r,2*r,2*r)}}
+    if(isSel(e)){const r=9*px;ctx.fillStyle=css('--out');for(const [qx,qy] of [[e.x,e.y],[e.x+e.w,e.y],[e.x,e.y+e.h],[e.x+e.w,e.y+e.h]])ctx.fillRect(qx-r,qy-r,2*r,2*r)}}};drawImgs(false);
   // soportes
   ctx.strokeStyle=ink;ctx.lineCap='round';
   for(const e of els){ctx.lineWidth=Math.max(3*px,6);
@@ -854,7 +854,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
   for(const e of els)if(e.t==='pulley'){const C=coaxOf(e);if(C.length<2||C[0]!==e)continue;const w=e.r*1.08,h=e.r*1.38,P=[[0,-h],[w,-h*.5],[w,h*.5],[0,h],[-w,h*.5],[-w,-h*.5]];
     ctx.save();ctx.beginPath();P.forEach(([x,y],i)=>i?ctx.lineTo(e.x+x,e.y+y):ctx.moveTo(e.x+x,e.y+y));ctx.closePath();ctx.fillStyle='rgba(150,160,172,.16)';ctx.fill();ctx.strokeStyle='rgba(93,106,121,.55)';ctx.lineWidth=Math.max(1.5*px,e.r*.03);ctx.stroke();
     ctx.fillStyle='rgba(93,106,121,.55)';for(const [x,y] of [[0,-h*.72],[0,h*.72],[w*.7,0],[-w*.7,0]]){ctx.beginPath();ctx.arc(e.x+x,e.y+y,Math.max(3*px,e.r*.06),0,TAU);ctx.fill()}ctx.restore()}
-  drawTensions();if(!noVals)drawSupports();if(noVals)noVals={lab:1};drawLabels();if(noVals)noVals=true;drawGrav();
+  drawImgs(true);drawTensions();if(!noVals)drawSupports();if(noVals)noVals={lab:1};drawLabels();if(noVals)noVals=true;drawGrav();
   drawInk();
   // trazo a mano
   if(stroke&&stroke.length>1&&linkMode&&circMode){const c=stroke[0],q=stroke.at(-1),r=Math.hypot(q.x-c.x,q.y-c.y);ctx.strokeStyle=out;ctx.lineWidth=3*px;ctx.setLineDash([8*px,6*px]);ctx.beginPath();ctx.arc(c.x,c.y,r,0,TAU);ctx.stroke();ctx.setLineDash([]);
@@ -930,7 +930,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}}const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
   $('selEmpty').hidden=!!(e||c);if(!e&&!c){$('selName').textContent='Selección';return}
   if(e&&e.t==='img'){$('selName').textContent='Imagen de fondo';body.appendChild(field('Ancho (mm)',Math.round(e.w),40,20000,10,v=>{const k=Math.max(40,v)/e.w;e.w*=k;e.h*=k}));
-    const r=document.createElement('div');r.className='row';r.style.flexWrap='wrap';r.appendChild(btn('Traer delante','',()=>{push();els=[...els.filter(x=>x!==e),e];refresh()}));r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}
+    const r=document.createElement('div');r.className='row';r.style.flexWrap='wrap';r.appendChild(btn(e.front?'Enviar detrás':'Traer delante','',()=>{push();e.front=!e.front;els=[...els.filter(x=>x!==e),e];refresh()}));r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}
   const g=document.createElement('div');g.className='grid2';g.style.marginTop='8px';
   if(c){$('selName').textContent='Cuerda '+(cables.indexOf(c)+1);const T=an&&an.Tall.get(c.id);const p=document.createElement('p');p.className='empty';p.textContent=T!=null?'Tensión: '+nf(T,1)+' N (igual en todos sus tramos).':'Tensión: —';body.appendChild(p);c.n.forEach((n,i)=>{if(n.k!=='wrap')return;const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.style.flex='1';t.style.fontSize='14px';
       t.textContent=nm.get(n.e)+': la rodea en sentido '+(n.s<0?'horario ↻':'antihorario ↺');r.appendChild(t);
@@ -1515,6 +1515,7 @@ function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
 /* ---------- puntero ---------- */
 function hit(w){const tol=14/view.s;
   {const e=sel&&sel.t==='el'&&E(sel.id);if(e&&e.t==='img')for(const [qx,qy,cx,cy] of [[e.x,e.y,1,1],[e.x+e.w,e.y,0,1],[e.x,e.y+e.h,1,0],[e.x+e.w,e.y+e.h,0,0]])if(Math.hypot(w.x-qx,w.y-qy)<tol+6/view.s)return{e,k:'img-rs',ax:e.x+cx*e.w,ay:e.y+cy*e.h}}
+  for(const e of els.slice().reverse())if(e.t==='img'&&e.front&&w.x>e.x&&w.x<e.x+e.w&&w.y>e.y&&w.y<e.y+e.h)return{e,k:'img'};
   for(const l of labels){const b=labelBox(l);if(w.x>b.x&&w.x<b.x+b.w&&w.y>b.y&&w.y<b.y+b.h)return{e:l,k:'label'}}
   for(const e of els)if(e.t==='hand'&&Math.hypot(w.x-e.x,w.y-e.y)<tol+12/view.s)return{e,k:'hand'};
   for(const e of els)if(e.t==='bar'&&Math.abs(w.x-e.x)<e.w/2+tol&&Math.abs(w.y-e.y)<tol+10)return{e,k:'hand'};
