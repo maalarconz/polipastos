@@ -943,6 +943,7 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     r1.appendChild(btn('+ Muelle','',()=>{setJMode('spring',e.id);toast('Arrastra desde un punto de la pieza hasta otra pieza o un punto fijo')}));
     r1.appendChild(btn('+ Cable','',()=>{setJMode('tie',e.id);toast('Arrastra desde un punto de la pieza hasta otra pieza o un punto fijo')}));
     r1.appendChild(btn('Soldar con otra pieza','',()=>{if(!els.some(l=>l.t==='link'&&l!==e)){toast('Primero dibuja otra pieza');return}setLinkMode(false);setPinMode(false);weldMode=e.id;toast('Toca la pieza que quieres soldar a esta; Esc para cancelar')}));
+    r1.appendChild(btn('Restarle otra pieza','',()=>{if(!els.some(l=>l.t==='link'&&l!==e)){toast('Primero dibuja otra pieza');return}setLinkMode(false);setPinMode(false);weldMode=null;subMode=e.id;toast('Toca la pieza que quieres quitarle a esta (desaparecerá); Esc para cancelar')}));
     if(e.xp&&e.xp.length)r1.appendChild(btn('Separar soldadura','',()=>unweld(e)));body.appendChild(r1);
     g.appendChild(btn('Eliminar','',delSel));body.appendChild(g);return}
   if(e.t==='slot'){const s=document.createElement('div');s.className='row';s.innerHTML='<div class="seg" role="group" aria-label="Movimiento" style="flex:1"><button>Desliza sin girar</button><button>Desliza y gira</button></div>';
@@ -1118,7 +1119,7 @@ function hitAttach(p,onlyEl){const tol=22/view.s;
    unión: {t:'pin',a,pa (local en a),b,pb (local en b)}; fulcro: b=null y pb = punto fijo del mundo. x,y = posición en el mundo */
 // pieza en modo edición (y seleccionada): no choca ni cae, para poder colocarla encima de otra y articularlas
 const edOn=id=>editId!=null&&id===editId&&sel&&sel.id===editId;
-let editId=null,circMode=false,linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
+let editId=null,subMode=null,circMode=false,linkMode=false,pinMode=false,weldMode=null,shiftK=false,jMode=null;
 // uniones entre piezas: fulcro/articulación (pin), ranura guiada (slot) y muelle (spring); todas con a, pa (punto local en la pieza a)
 const JT=new Set(['pin','slot','spring','tie']),isJ=e=>JT.has(e.t);
 // partes de una pieza: la principal (pts, closed, w) y las soldadas (xp: [{pts,closed,w}], en coordenadas locales de la pieza)
@@ -1450,6 +1451,35 @@ function weldLinks(a,b){push();const tr=p=>{const q=LL(a,LW(b,p));return{x:Math.
   for(const n of els)if(isJ(n)){if(n.a===b.id){n.pa=LL(a,LW(b,n.pa));n.a=a.id;if(n.t==='slot')n.r0-=da}
     if(n.b===b.id){if(n.t==='slot'){n.s1=LL(a,LW(b,n.s1));n.s2=LL(a,LW(b,n.s2));n.r0+=da}else n.pb=LL(a,LW(b,n.pb));n.b=a.id}}
   els=els.filter(n=>n!==b&&!(isJ(n)&&n.a===a.id&&n.b===a.id));weldMode=null;ignInit();sel={t:'el',id:a.id};pinSync();refresh();selPanel(names());toast('Piezas soldadas: ahora se mueven como una sola')}
+// restar: a la pieza a se le quita lo que ocupa la pieza b (b desaparece). Se calcula sobre una rejilla fina y se vuelve a convertir en contornos
+function subLinks(a,b){const inP=(e)=>{const P=PT(e).map(t=>({W:t.pts.map(p=>LW(e,p)),closed:t.closed,r:t.closed?0:(t.w||24)/2}));
+    return p=>P.some(g=>{if(g.closed)return inPoly(p,g.W);for(let i=0;i+1<g.W.length;i++){const A=g.W[i],B=g.W[i+1],dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((p.x-A.x)*dx+(p.y-A.y)*dy)/L2));if(Math.hypot(p.x-A.x-u*dx,p.y-A.y-u*dy)<=g.r)return true}return false})};
+  const ia=inP(a),ib=inP(b),bx=cBox(cGeom(a)),bb=cBox(cGeom(b));if(bx.x1<bb.x0||bb.x1<bx.x0||bx.y1<bb.y0||bb.y1<bx.y0){toast('Las piezas no se tocan: no hay nada que restar');weldMode=null;subMode=null;return}
+  const gs=Math.max(1.5,Math.max(bx.x1-bx.x0,bx.y1-bx.y0)/260),x0=bx.x0-gs,y0=bx.y0-gs,nx=Math.ceil((bx.x1-bx.x0)/gs)+2,ny=Math.ceil((bx.y1-bx.y0)/gs)+2,IN=new Uint8Array(nx*ny);
+  let cnt=0,tot=0;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const p={x:x0+(i+.5)*gs,y:y0+(j+.5)*gs};if(ia(p)){tot++;if(!ib(p)){IN[j*nx+i]=1;cnt++}}}
+  if(!cnt){toast('Quedaría vacía: no se puede restar');subMode=null;return}if(cnt===tot){toast('Las piezas no se solapan: no hay nada que restar');subMode=null;return}
+  // bordes entre casillas dentro y fuera, encadenados en contornos cerrados
+  const on=(i,j)=>i>=0&&j>=0&&i<nx&&j<ny&&IN[j*nx+i],E=new Map(),k=(x,y)=>x+','+y,addE=(x1,y1,x2,y2)=>{const q=k(x1,y1);if(!E.has(q))E.set(q,[]);E.get(q).push([x2,y2])};
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)if(on(i,j)){if(!on(i,j-1))addE(i+1,j,i,j);if(!on(i,j+1))addE(i,j+1,i+1,j+1);if(!on(i-1,j))addE(i,j,i,j+1);if(!on(i+1,j))addE(i+1,j+1,i+1,j)}
+  const loops=[];for(const [q0] of E){while(E.get(q0)&&E.get(q0).length){let [x,y]=q0.split(',').map(Number);const L=[[x,y]];let px=null,py=null;
+      for(let g=0;g<1e6;g++){const o=E.get(k(x,y));if(!o||!o.length)break;let c=0;if(o.length>1&&px!=null){const dx=x-px,dy=y-py;c=o.findIndex(([X,Y])=>(dx*(Y-y)-dy*(X-x))<0);if(c<0)c=0}
+        const [X,Y]=o.splice(c,1)[0];px=x;py=y;x=X;y=Y;if(k(x,y)===q0)break;L.push([x,y])}
+      if(L.length>2)loops.push(L.map(([i,j])=>({x:x0+i*gs,y:y0+j*gs})))}}
+  // simplificar (Douglas-Peucker) para quitar los escalones de la rejilla
+  const dp=(P,t)=>{if(P.length<3)return P;let m=0,ix=0;const A=P[0],B=P.at(-1),dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1;for(let i=1;i<P.length-1;i++){const d=Math.abs((P[i].x-A.x)*dy-(P[i].y-A.y)*dx)/L;if(d>m){m=d;ix=i}}
+    return m>t?[...dp(P.slice(0,ix+1),t).slice(0,-1),...dp(P.slice(ix),t)]:[A,B]};
+  const simp=P=>{let f=0,d=-1;for(let i=0;i<P.length;i++){const q=Math.hypot(P[i].x-P[0].x,P[i].y-P[0].y);if(q>d){d=q;f=i}}const a1=dp(P.slice(0,f+1),gs*.8),a2=dp([...P.slice(f),P[0]],gs*.8);return[...a1.slice(0,-1),...a2.slice(0,-1)]};
+  const area=P=>P.reduce((s,p,i)=>{const q=P[(i+1)%P.length];return s+p.x*q.y-q.x*p.y},0)/2;
+  let S=loops.map(simp).filter(P=>P.length>2&&Math.abs(area(P))>gs*gs*4);if(!S.length){toast('No se puede restar');return}
+  const sg=Math.sign(area(S.reduce((m,P)=>Math.abs(area(P))>Math.abs(area(m))?P:m))),outs=S.filter(P=>Math.sign(area(P))===sg).sort((p,q)=>Math.abs(area(q))-Math.abs(area(p))),holes=S.filter(P=>Math.sign(area(P))!==sg);
+  // los huecos se unen a su contorno por un corte fino (así cada parte sigue siendo un solo polígono)
+  for(const H of holes){const O=outs.find(P=>inPoly(H[0],P));if(!O)continue;// corte lo más corto posible: del hueco al punto más cercano del borde exterior
+    let bi=0,bj=0,bd=1e18,bp=null;O.forEach((A,i)=>{const B=O[(i+1)%O.length],dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy||1;H.forEach((q,j)=>{const u=Math.max(0,Math.min(1,((q.x-A.x)*dx+(q.y-A.y)*dy)/L2)),P={x:A.x+u*dx,y:A.y+u*dy},d=(P.x-q.x)**2+(P.y-q.y)**2;if(d<bd){bd=d;bi=i;bj=j;bp=P}})});
+    O.splice(bi+1,0,bp,...H.slice(bj),...H.slice(0,bj),H[bj],{...bp})}
+  push();const tl=p=>{const q=LL(a,p);return{x:Math.round(q.x*10)/10,y:Math.round(q.y*10)/10}};
+  a.pts=outs[0].map(tl);a.closed=true;a.circ=false;a.xp=outs.slice(1).map(P=>({pts:P.map(tl),closed:true,w:a.w}));
+  els=els.filter(n=>n!==b&&!(isJ(n)&&(n.a===b.id||n.b===b.id)));cables=cables.filter(c=>!c.n.some(n=>n.e===b.id));
+  subMode=null;ignInit();sel={t:'el',id:a.id};pinSync();refresh();selPanel(names());toast(outs.length>1?'Pieza restada: ha quedado en '+outs.length+' trozos (siguen unidos como una sola pieza)':'Pieza restada')}
 function unweld(e){if(!e.xp||!e.xp.length)return;push();const parts=PT(e);e.pts=parts[0].pts;e.closed=parts[0].closed;e.w=parts[0].w;e.circ=parts[0].circ;e.xp=[];
   for(const t of parts.slice(1)){const W=t.pts.map(p=>LW(e,p)),cx=W.reduce((s,p)=>s+p.x,0)/W.length,cy=W.reduce((s,p)=>s+p.y,0)/W.length;
     const n=add({t:'link',x:Math.round(cx),y:Math.round(cy),ang:0,pts:W.map(p=>({x:Math.round(p.x-cx),y:Math.round(p.y-cy)})),closed:t.closed,w:t.w||24,circ:t.circ,fixed:e.fixed});
@@ -1497,6 +1527,7 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(drawMode){stroke=[w];return}
   if(inkMode){ev.preventDefault();inkDown(w);return}
   shiftK=ev.shiftKey;if(linkMode||jMode){stroke=[w];return}if(pinMode){addPin(w);return}
+  if(subMode!=null){const a=E(subMode),h=hit(w);if(a&&h&&h.k==='link'&&h.e!==a)subLinks(a,h.e);else toast('Toca otra pieza rígida (Esc para cancelar)');return}
   if(weldMode!=null){const a=E(weldMode),h=hit(w);if(a&&h&&h.k==='link'&&h.e!==a)weldLinks(a,h.e);else toast('Toca otra pieza rígida (Esc para cancelar)');return}
   if(labelMode){ev.preventDefault();push();const l={t:'label',id:nid++,x:Math.round(w.x),y:Math.round(w.y),text:''};labels.push(l);sel={t:'label',id:l.id};setLabelMode(false);editLabel(l,true);return}
   {const hz=hot.slice().reverse().find(r=>w.x>r.x&&w.x<r.x+r.w&&w.y>r.y&&w.y<r.y+r.h);if(hz){ev.preventDefault();openVal(hz);return}}
@@ -1679,7 +1710,7 @@ function setLinkMode(v,circ){linkMode=v;circMode=!!(v&&circ);if(v){pinMode=false
 function setPinMode(v){pinMode=v;if(v){weldMode=null;jMode=null;if(linkMode)setLinkMode(false);if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para articularlas; Esc para salir')}}
 $('outT').onclick=()=>{const b=$('outBody'),o=b.hidden;b.hidden=!o;$('outT').setAttribute('aria-expanded',o)};
 $('aLink').onclick=()=>setLinkMode(!(linkMode&&!circMode));
-addEventListener('keydown',e=>{if(e.key==='Shift'&&stroke){shiftK=true;dirty=true}if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false);if(weldMode!=null){weldMode=null;toast('Soldadura cancelada')}if(jMode){jMode=null;stroke=null;dirty=true}}});
+addEventListener('keydown',e=>{if(e.key==='Shift'&&stroke){shiftK=true;dirty=true}if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false);if(weldMode!=null){weldMode=null;toast('Soldadura cancelada')}if(subMode!=null){subMode=null;toast('Resta cancelada')}if(jMode){jMode=null;stroke=null;dirty=true}}});
 addEventListener('keyup',e=>{if(e.key==='Shift'&&stroke){shiftK=false;dirty=true}});
 $('drawBtn').onclick=()=>{if(!drawMode){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false)}if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
 /* ---------- escritura a mano alzada (incompatible con Dibujar) ---------- */
