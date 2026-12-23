@@ -444,7 +444,8 @@ function imgOf(ref){let i=imgEl.get(ref);if(!i&&IMG.has(ref)){i=new Image();i.on
 function load(s){fallHome=null;fall=null;const d=JSON.parse(s);if(d.imgs)for(const k in d.imgs)IMG.set(k,d.imgs[k]);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();protoIf();refresh()}
 function push(){fallHome=null;fall=null;undoStack.push(save(false));if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
-const meshClean=()=>{els=els.filter(q=>q.t!=='mesh'||(gearOf(E(q.a))&&E(q.b)&&(q.ei==null?gearOf(E(q.b)):meshRack(q))))};
+const meshGap=q=>{const g=gearOf(E(q.a)),R=meshRack(q);return g&&R?(g.C.x-R.A.x)*R.n.x+(g.C.y-R.A.y)*R.n.y-g.r:0};
+const meshClean=()=>{els=els.filter(q=>q.t!=='mesh'||(gearOf(E(q.a))&&E(q.b)&&(q.ei==null?gearOf(E(q.b)):meshRack(q)&&meshGap(q)<3*gearOf(E(q.a)).m)))};
 function refresh(){meshClean();dirty=true;sprIdle=false;sprSleep.clear();ropeCtx.clear();sprXF.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
 function add(o){o.id=nid++;if(o.t==='pulley'&&o.grp==null)o.grp=o.id;els.push(o);return o}
 function centerW(){return{x:(W/2-view.x)/view.s,y:(H/2-view.y)/view.s}}
@@ -1200,7 +1201,10 @@ const meshRack=q=>{const B=E(q.b),k=B&&(B.rk||[]).find(k=>k.i===q.ei);return k&&
 function meshRes(q,raw){const A=E(q.a),B=E(q.b),g=gearOf(A);if(!g||!B)return[0,0];const c0=raw?0:q.c0;
   if(q.ei==null){const h=gearOf(B);if(!h)return[0,0];const dx=h.C.x-g.C.x,dy=h.C.y-g.C.y,f=Math.atan2(dy,dx),ph=g.r*(g.th-f)+h.r*(h.th-f)-c0;return[Math.hypot(dx,dy)-(q.d0!=null?q.d0:g.r+h.r),raw?ph:wrapP(ph,TAU*(g.r+h.r))]}
   const R=meshRack(q);if(!R)return[0,0];const vx=g.C.x-R.A.x,vy=g.C.y-R.A.y,sg=R.n.y*R.u.x-R.n.x*R.u.y;
-  return[vx*R.n.x+vy*R.n.y-(q.d0!=null?q.d0:g.r),vx*R.u.x+vy*R.u.y+sg*g.r*(g.th-(B.ang||0))-c0]}
+  const ph=vx*R.u.x+vy*R.u.y+sg*g.r*(g.th-(B.ang||0))-c0;
+  // rueda–cremallera: al engranar se acercan a la distancia justa; luego se deja una holgura (algo más lejos, casi nada más cerca), para que una guía algo torcida no bloquee el mecanismo
+  const dn=vx*R.n.x+vy*R.n.y,d0=q.d0!=null?q.d0:g.r,lo=Math.min(g.r,d0)-.25*g.m,hi=Math.max(g.r,d0)+1.5*g.m;
+  return q.soft?[dn<lo?dn-lo:dn>hi?dn-hi:0,ph]:[vx*R.n.x+vy*R.n.y-(q.d0!=null?q.d0:g.r),vx*R.u.x+vy*R.u.y+sg*g.r*(g.th-(B.ang||0))-c0]}
 // la rueda no puede salirse de la cremallera
 function meshOK(q){if(q.ei==null)return true;const g=gearOf(E(q.a)),R=meshRack(q);if(!g||!R)return true;const s=(g.C.x-R.A.x)*R.u.x+(g.C.y-R.A.y)*R.u.y;return s>-1&&s<R.L+1}
 function rotAbout(e,C,d){const vx=e.x-C.x,vy=e.y-C.y,c=Math.cos(d),s=Math.sin(d);e.x=C.x+c*vx-s*vy;e.y=C.y+s*vx+c*vy;e.ang=(e.ang||0)+d}
@@ -1212,7 +1216,7 @@ function meshAlign(q){const A=E(q.a),B=E(q.b),g=gearOf(A);if(q.ei==null){const h
 function meshMake(a,b,ei){const q=add({t:'mesh',a:a.id,b:b.id,ei,c0:0});q.c0=meshRes(q,true)[1];const o=snapL();
   // si no se pueden juntar del todo (p. ej. las dos ruedas tienen fulcro), engranan a la distancia a la que están
   if(!mechSettle(linkComp(a))){backL(o);q.d0=meshRes(q,true)[0]+(q.ei==null?gearOf(a).r+gearOf(b).r:gearOf(a).r);q.c0=meshRes(q,true)[1]}
-  const o2=snapL(),al=meshAlign(q);if(al){rotAbout(al.X,al.C,al.d);q.c0=meshRes(q,true)[1];if(!mechSettle(linkComp(a)))backL(o2)}q.c0=meshRes(q,true)[1];pinSync();return q}
+  const o2=snapL(),al=meshAlign(q);if(al){rotAbout(al.X,al.C,al.d);q.c0=meshRes(q,true)[1];if(!mechSettle(linkComp(a)))backL(o2)}q.c0=meshRes(q,true)[1];if(ei!=null)q.soft=true;pinSync();return q}
 const meshed=(a,b)=>els.some(q=>q.t==='mesh'&&((q.a===a.id&&q.b===b.id)||(q.a===b.id&&q.b===a.id)));
 // al soltar una pieza: si una rueda queda tocando otra rueda o una cremallera, engranan
 function meshAuto(e){if(!e||e.t!=='link')return 0;let n=0,bad=false;
