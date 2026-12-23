@@ -143,6 +143,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
         <button class="btn adv" id="aBar" title="Barra con asa donde se enganchan varias cuerdas para tirar de todas a la vez">+ Tirador</button>
         <button class="btn" id="aLev" title="Palanca con fulcro, fuerzas y resistencias">+ Palanca</button>
         <button class="btn" id="aInc" title="Rampa con una carga encima: muestra P, Px, Py, N, Fr y F">+ Plano inclinado</button>
+        <button class="btn adv" id="aImg" title="Carga una foto o un dibujo como fondo: se puede mover y cambiar de tamaño">🖼 Imagen de fondo</button><input type="file" id="imgIn" accept="image/*" hidden>
         <button class="btn adv proto" id="aLink" aria-pressed="false" title="Dibuja a mano una barra o una placa: se convierte en una pieza rígida">✏ Pieza rígida</button>
           </div>
     </div>
@@ -206,7 +207,7 @@ const mod=a=>((a%TAU)+TAU)%TAU;
 
 /* ---------- nombres ---------- */
 function names(){const m=new Map(),c={pulley:0,load:0,winch:0,hand:0,bar:0,incline:0,lever:0,link:0,fulcro:0,union:0,slot:0,spring:0,tie:0};
-  for(const e of els){if(e.hid)continue;if(e.t==='anchor'){m.set(e.id,'Techo');continue}if(e.t==='pin'){const k=e.b==null?'fulcro':'union';c[k]++;m.set(e.id,(e.b==null?'Fulcro ':'Articulación ')+c[k]);continue}if(e.t==='link'){c.link++;m.set(e.id,'Pieza '+c.link);continue}if(e.t==='slot'||e.t==='spring'||e.t==='tie'){c[e.t]++;m.set(e.id,{slot:'Ranura ',spring:'Muelle ',tie:'Cable '}[e.t]+c[e.t]);continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador ',incline:'Plano ',lever:'Palanca '}[e.t]+c[e.t])}
+  for(const e of els){if(e.hid||e.t==='img')continue;if(e.t==='anchor'){m.set(e.id,'Techo');continue}if(e.t==='pin'){const k=e.b==null?'fulcro':'union';c[k]++;m.set(e.id,(e.b==null?'Fulcro ':'Articulación ')+c[k]);continue}if(e.t==='link'){c.link++;m.set(e.id,'Pieza '+c.link);continue}if(e.t==='slot'||e.t==='spring'||e.t==='tie'){c[e.t]++;m.set(e.id,{slot:'Ranura ',spring:'Muelle ',tie:'Cable '}[e.t]+c[e.t]);continue}c[e.t]++;m.set(e.id,{pulley:'P',load:'C',winch:'T',hand:'Mano ',bar:'Tirador ',incline:'Plano ',lever:'Palanca '}[e.t]+c[e.t])}
   if(c.hand===1)for(const e of els)if(e.t==='hand')m.set(e.id,'Mano');return m}
 
 /* ---------- geometría de las cuerdas ---------- */
@@ -436,9 +437,12 @@ function fallBack(){if(!fallHome)return;for(const e of els){const o=fallHome.get
 function goHome(){for(const S of sims.values())for(const id of S.ids){const e=E(id),o=S.home.get(id);if(e&&o){e.x=o.x;e.y=o.y;e.th=o.th;e.ang=o.ang;e.pos=o.pos}}endSim();refresh()}
 
 /* ---------- edición ---------- */
-const save=()=>JSON.stringify({els:els.filter(e=>!e.hid),cables,nid,labels});
-function load(s){fallHome=null;fall=null;const d=JSON.parse(s);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();protoIf();refresh()}
-function push(){fallHome=null;fall=null;undoStack.push(save());if(undoStack.length>80)undoStack.shift()}
+// imágenes de fondo: los datos van aparte (IMG) para no copiarlos en cada paso de deshacer; al guardar se incluyen las que se usan
+const IMG=new Map(),imgEl=new Map();
+const save=(full=true)=>{const E2=els.filter(e=>!e.hid),o={els:E2,cables,nid,labels};if(full){const im={};for(const e of E2)if(e.t==='img'&&IMG.has(e.ref))im[e.ref]=IMG.get(e.ref);if(Object.keys(im).length)o.imgs=im}return JSON.stringify(o)};
+function imgOf(ref){let i=imgEl.get(ref);if(!i&&IMG.has(ref)){i=new Image();i.onload=()=>{dirty=true};i.src=IMG.get(ref);imgEl.set(ref,i)}return i}
+function load(s){fallHome=null;fall=null;const d=JSON.parse(s);if(d.imgs)for(const k in d.imgs)IMG.set(k,d.imgs[k]);els=d.els||[];cables=d.cables||[];labels=d.labels||[];nid=d.nid||1;if(d.pm>0)for(const e of els)if(e.t==='pulley'&&!e.fixed&&e.pm==null)e.pm=d.pm;sel=null;endSim();ignInit();protoIf();refresh()}
+function push(){fallHome=null;fall=null;undoStack.push(save(false));if(undoStack.length>80)undoStack.shift()}
 function undo(){const s=undoStack.pop();if(s){load(s);toast('Deshecho')}}
 function refresh(){dirty=true;sprIdle=false;sprSleep.clear();ropeCtx.clear();sprXF.clear();an=null;sws.clear();try{localStorage.setItem(KEY,save())}catch(e){}ui()}
 function add(o){o.id=nid++;if(o.t==='pulley'&&o.grp==null)o.grp=o.id;els.push(o);return o}
@@ -779,6 +783,10 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
   for(const [y0,y1] of[[-70,0],[FLOOR,FLOOR+70]]){ctx.fillStyle=css('--line');ctx.fillRect(a.x,y0,b.x-a.x,y1-y0);ctx.strokeStyle=mute;ctx.lineWidth=2*px;ctx.beginPath();
     for(let x=Math.floor(a.x/40)*40;x<b.x;x+=40){ctx.moveTo(x,y0);ctx.lineTo(x+(y1-y0),y1)}ctx.stroke();ctx.lineWidth=3*px;ctx.beginPath();ctx.moveTo(a.x,y0===-70?0:FLOOR);ctx.lineTo(b.x,y0===-70?0:FLOOR);ctx.stroke()}
   const isSel=e=>sel&&sel.t==='el'&&sel.id===e.id;
+  // imágenes de fondo, en un marco fino
+  for(const e of els)if(e.t==='img'){const im=imgOf(e.ref),fw=Math.max(4,Math.min(e.w,e.h)*.012);ctx.fillStyle='#fff';ctx.fillRect(e.x-fw,e.y-fw,e.w+2*fw,e.h+2*fw);
+    if(im&&im.complete)ctx.drawImage(im,e.x,e.y,e.w,e.h);ctx.strokeStyle=isSel(e)?css('--out'):'#8a7350';ctx.lineWidth=isSel(e)?3*px:Math.max(1.5*px,fw*.35);ctx.strokeRect(e.x-fw,e.y-fw,e.w+2*fw,e.h+2*fw);
+    if(isSel(e)){const r=9*px;ctx.fillStyle=css('--out');for(const [qx,qy] of [[e.x,e.y],[e.x+e.w,e.y],[e.x,e.y+e.h],[e.x+e.w,e.y+e.h]])ctx.fillRect(qx-r,qy-r,2*r,2*r)}}
   // soportes
   ctx.strokeStyle=ink;ctx.lineCap='round';
   for(const e of els){ctx.lineWidth=Math.max(3*px,6);
@@ -829,7 +837,7 @@ function draw(){hot.length=0;const ink=css('--ink'),mute=css('--mute'),grid=css(
         const hx=-u.y,hy=u.x,k=12*px;ctx.moveTo(x2-u.x*k+hx*k*.6,y2-u.y*k+hy*k*.6);ctx.lineTo(x2,y2);ctx.lineTo(x2-u.x*k-hx*k*.6,y2-u.y*k-hy*k*.6);ctx.stroke()}}}
   // etiquetas
   ctx.font=`600 ${14*px}px Barlow`;ctx.textBaseline='middle';
-  for(const e of els){if(e.t==='anchor'||e.t==='incline'||e.t==='link'||isJ(e))continue;let x=e.x,y=e.y,t=nm.get(e.id);if(e.t==='pulley'){const C=coaxOf(e);if(C.length>1){if(C[0]!==e)continue;const ns=C.map(x=>nm.get(x.id)).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));t=ns.join('·')}}if(e.t==='lever'){const h=Math.max(110,(e.th||24)*4);x+=h*.6+12*px;y+=h-14*px}ctx.textAlign='left';
+  for(const e of els){if(e.t==='anchor'||e.t==='img'||e.t==='incline'||e.t==='link'||isJ(e))continue;let x=e.x,y=e.y,t=nm.get(e.id);if(e.t==='pulley'){const C=coaxOf(e);if(C.length>1){if(C[0]!==e)continue;const ns=C.map(x=>nm.get(x.id)).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));t=ns.join('·')}}if(e.t==='lever'){const h=Math.max(110,(e.th||24)*4);x+=h*.6+12*px;y+=h-14*px}ctx.textAlign='left';
     if(e.t==='pulley'){x+=e.r*.7+6*px;y-=e.r*.7+6*px}else if(e.t==='winch'){x+=e.r1*.7+6*px;y-=e.r1*.7+6*px}else if(e.t==='load'){x+=boxW(e)/2+8*px;y+=20+boxH(e)/2}
     else if(e.t==='bar'&&barBody(e)){x+=e.w/2+14*px}
     else if(e.t==='bar'){const u=handDir(e);x+=u&&u.x>.5?-14*px:16*px;y+=u&&u.y<-.5?-60*px:48*px;if(u&&u.x>.5)ctx.textAlign='right';const a=ans.find(a=>a.F!=null&&a.D&&a.D.e===e);if(a){t+=': F = '+nf(a.F,1)+' N';kgL(x,y,a.F)}}
@@ -921,6 +929,8 @@ function selPanel(nm){const body=$('selBody');body.innerHTML='';
     const i=r.querySelector('input');i.value=l.text;let pushed=false;i.oninput=()=>{maskIn(i);if(i.value.startsWith('*'))return;if(!pushed){push();pushed=true}l.text=i.value;dirty=true};i.onchange=()=>{if(i.value.startsWith('*')){const w=i.value;i.value=l.text;maskIn(i);isKey(w).then(k=>{if(k)unlockSave()});return}const v=l.text.trim(),o=JSON.parse(undoStack[undoStack.length-1]||'{}');isKey(v).then(k=>{if(k){const prev=(o.labels||[]).find(x=>x.id===l.id);l.text=prev?prev.text:'';unlockSave();if(!l.text){delSel();return}refresh();return}if(!v){delSel();return}refresh()})};
     r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}}const e=sel&&sel.t==='el'?E(sel.id):null,c=sel&&sel.t==='cable'?cables.find(x=>x.id===sel.id):null;
   $('selEmpty').hidden=!!(e||c);if(!e&&!c){$('selName').textContent='Selección';return}
+  if(e&&e.t==='img'){$('selName').textContent='Imagen de fondo';body.appendChild(field('Ancho (mm)',Math.round(e.w),40,20000,10,v=>{const k=Math.max(40,v)/e.w;e.w*=k;e.h*=k}));
+    const r=document.createElement('div');r.className='row';r.style.flexWrap='wrap';r.appendChild(btn('Traer delante','',()=>{push();els=[...els.filter(x=>x!==e),e];refresh()}));r.appendChild(btn('Eliminar','',delSel));body.appendChild(r);return}
   const g=document.createElement('div');g.className='grid2';g.style.marginTop='8px';
   if(c){$('selName').textContent='Cuerda '+(cables.indexOf(c)+1);const T=an&&an.Tall.get(c.id);const p=document.createElement('p');p.className='empty';p.textContent=T!=null?'Tensión: '+nf(T,1)+' N (igual en todos sus tramos).':'Tensión: —';body.appendChild(p);c.n.forEach((n,i)=>{if(n.k!=='wrap')return;const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.style.flex='1';t.style.fontSize='14px';
       t.textContent=nm.get(n.e)+': la rodea en sentido '+(n.s<0?'horario ↻':'antihorario ↺');r.appendChild(t);
@@ -1504,6 +1514,7 @@ function drawPin(p,on){const px=1/view.s,{x,y}=pinA(p),r=7*px;ctx.save();
 
 /* ---------- puntero ---------- */
 function hit(w){const tol=14/view.s;
+  {const e=sel&&sel.t==='el'&&E(sel.id);if(e&&e.t==='img')for(const [qx,qy,cx,cy] of [[e.x,e.y,1,1],[e.x+e.w,e.y,0,1],[e.x,e.y+e.h,1,0],[e.x+e.w,e.y+e.h,0,0]])if(Math.hypot(w.x-qx,w.y-qy)<tol+6/view.s)return{e,k:'img-rs',ax:e.x+cx*e.w,ay:e.y+cy*e.h}}
   for(const l of labels){const b=labelBox(l);if(w.x>b.x&&w.x<b.x+b.w&&w.y>b.y&&w.y<b.y+b.h)return{e:l,k:'label'}}
   for(const e of els)if(e.t==='hand'&&Math.hypot(w.x-e.x,w.y-e.y)<tol+12/view.s)return{e,k:'hand'};
   for(const e of els)if(e.t==='bar'&&Math.abs(w.x-e.x)<e.w/2+tol&&Math.abs(w.y-e.y)<tol+10)return{e,k:'hand'};
@@ -1525,6 +1536,7 @@ function hit(w){const tol=14/view.s;
   for(const c of cables){const p=path(c);if(!p)continue;for(const S of p.segs){const dx=S.p2.x-S.p1.x,dy=S.p2.y-S.p1.y,L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((w.x-S.p1.x)*dx+(w.y-S.p1.y)*dy)/L2));
       if(Math.hypot(w.x-S.p1.x-t*dx,w.y-S.p1.y-t*dy)<tol)return{c,k:'cable'}}}
   for(const e of els)if(e.t==='incline'&&inRamp(e,w))return{e,k:'el'};
+  for(const e of els.slice().reverse())if(e.t==='img'&&w.x>e.x&&w.x<e.x+e.w&&w.y>e.y&&w.y<e.y+e.h)return{e,k:'img'};
   return null}
 let drag=null;
 cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const p={x:ev.offsetX,y:ev.offsetY},w=toW(p);
@@ -1544,6 +1556,8 @@ cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const 
   if(h.k==='jx'){if(h.e.t==='slot'){push();drag={t:'slot-drag',e:h.e,last:w,moved:false};cv.classList.add('dragging')}ui();dirty=true;return}
   if(h.k==='link-v'){push();drag={t:'link-v',e:h.e,p:h.p,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='link'&&h.e.fixed){ui();dirty=true;return}
+  if(h.k==='img'){sel={t:'el',id:h.e.id};push();drag={t:'img-move',e:h.e,last:w,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
+  if(h.k==='img-rs'){push();drag={t:'img-rs',e:h.e,ax:h.ax,ay:h.ay,ar:h.e.w/h.e.h,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='link'){push();drag={t:'link-drag',e:h.e,g:LL(h.e,w),last:w,moved:false};cv.classList.add('dragging');ui();dirty=true;return}
   if(h.k==='hand'||h.k==='crank'){analyzeAll();const a=ans.find(a=>a.ok&&a.D&&a.D.e===h.e);if(a){actKey=a.M.key;drag={t:h.k,M:a.M,e:h.e,off:{x:h.e.x-w.x,y:h.e.y-w.y},w,last:w,a0:Math.atan2(w.y-h.e.y,w.x-h.e.x)};ui();return}}
   if(h.k==='hand'){const c=cables.find(c=>ropeEnd(c)&&(c.n[0].e===h.e.id||c.n[c.n.length-1].e===h.e.id));if(c){push();endSim();drag={t:'rhand',e:h.e,c,off:{x:h.e.x-w.x,y:h.e.y-w.y},moved:false};cv.classList.add('dragging');ui();return}}
@@ -1634,6 +1648,10 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
     // la mano tira de la cuerda y la cuerda de la pieza; si la pieza no puede seguir, la mano se queda donde llegó
     for(let i=n;i>0;i--){const o=snapL(),px=h.x,py=h.y;h.x+=(tx-h.x)/i;h.y+=(ty-h.y)/i;ropeSync();const V=r?linkComp(r.e):[];if(minSeg()<4||(V.length&&(!mechSettle(V)||hitsFixed(V)))){backL(o);h.x=px;h.y=py;ropeSync();break}}
     pinSync();sprIdle=false;sprSleep.clear();drag.moved=h.x!==ox||h.y!==oy||drag.moved;dirty=true}
+  else if(drag.t==='img-move'){const e=drag.e;e.x+=w.x-drag.last.x;e.y+=w.y-drag.last.y;drag.last=w;drag.moved=true;dirty=true}
+  // cambiar de tamaño desde una esquina: la esquina opuesta queda fija y se mantiene la proporción
+  else if(drag.t==='img-rs'){const e=drag.e,dx=Math.abs(w.x-drag.ax),dy=Math.abs(w.y-drag.ay);let nw=Math.max(40,Math.max(dx,dy*drag.ar));const nh=nw/drag.ar;
+    e.x=w.x<drag.ax?drag.ax-nw:drag.ax;e.y=w.y<drag.ay?drag.ay-nh:drag.ay;e.w=nw;e.h=nh;drag.moved=true;dirty=true}
   else if(drag.t==='link-drag'){const e=drag.e,o0=snapL(),q0=snap();sprIdle=false;sprSleep.clear();sprVel.delete(e.id);if(e.fixed){const o=snapL(),dx=w.x-drag.last.x,dy=w.y-drag.last.y;e.x+=dx;e.y+=dy;if(!mechSettle(linkComp(e)))backL(o);pinSync()}else mechDrag(e,drag.g,w);if(hitsFixed(linkComp(e))||(sprRP.length||ropeMechs().length)&&!ropeFollow()){backL(o0);for(const x of els){const o=q0.get(x.id);if(o&&x.t!=='link'){x.x=o.x;x.y=o.y;x.th=o.th;x.ang=o.ang;x.pos=o.pos}}pinSync()}drag.last=w;drag.moved=true;dirty=true}
   else if(drag.t==='link-v'){const e=drag.e,q=LL(e,w),o=snapL(),old={x:drag.p.x,y:drag.p.y};moveVerts(e,[drag.p],Math.round(q.x)-drag.p.x,Math.round(q.y)-drag.p.y);
     if(!mechSettle(linkComp(e))){backL(o);moveVerts(e,[drag.p],old.x-drag.p.x,old.y-drag.p.y)}pinSync();drag.moved=true;dirty=true}
@@ -1648,7 +1666,7 @@ cv.addEventListener('pointermove',ev=>{const p={x:ev.offsetX,y:ev.offsetY},w=toW
       // torno que enrolla una cuerda atada a una pieza rígida: la pieza sube o baja; si no puede, la manivela no gira
       else{const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++){const o=snapL(),t0=drag.e.th||0;drag.e.th=t0+d/n;ropeSync();let ok=minSeg()>=4;for(const c of RC){const V=linkComp(ropeEnd(c).e);if(!mechSettle(V)||hitsFixed(V))ok=false}
         if(!ok){backL(o);drag.e.th=t0;ropeSync();break}}pinSync();sprIdle=false;sprSleep.clear();dirty=true}}else{const S=startSim(drag.M);if(!S)return;const n=Math.ceil(Math.abs(d)/.05)||1;for(let i=0;i<n;i++)if(!step(S,d/n))break;an=null}}});
-const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode&&circMode)makeCircle(s);else if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='rhand'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='slot-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
+const up=()=>{if(inkCur||inkRub){inkUp();return}if(stroke){const s=stroke;stroke=null;if(linkMode&&circMode)makeCircle(s);else if(linkMode)finishLink(s,shiftK);else if(jMode){const m=jMode,a=E(m.id);jMode=null;const p2=jEnd(s);if(a){if(m.k==='slot')finishSlot(a,s[0],p2);else if(m.k==='tie')finishTie(a,s[0],p2);else finishSpring(a,s[0],p2)}}else finishStroke(s);dirty=true}if(drag){dropHand(drag);if((drag.t==='move'||drag.t==='img-move'||drag.t==='img-rs'||drag.t==='rhand'||drag.t==='link-drag'||drag.t==='link-v'||drag.t==='slot-drag'||drag.t==='pin-drag'||drag.t==='tether'||drag.t==='ramp-top'||drag.t==='ramp-box'||drag.t==='lev-f'||drag.t==='lev-v'||drag.t==='lev-spin')&&!drag.moved)undoStack.pop();if(drag.t!=='pan')refresh();drag=null;cv.classList.remove('dragging')}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(-ev.deltaY*.0015),ev.offsetX,ev.offsetY)},{passive:false});
 
@@ -1714,6 +1732,12 @@ function setLinkMode(v,circ){linkMode=v;circMode=!!(v&&circ);if(v){pinMode=false
 function setPinMode(v){pinMode=v;if(v){weldMode=null;jMode=null;if(linkMode)setLinkMode(false);if(drawMode)$('drawBtn').click();if(inkMode)setInk(false);if(labelMode)setLabelMode(false);toast('Toca una pieza para ponerle un fulcro, o donde se cruzan dos piezas para articularlas; Esc para salir')}}
 $('outT').onclick=()=>{const b=$('outBody'),o=b.hidden;b.hidden=!o;$('outT').setAttribute('aria-expanded',o)};
 $('aLink').onclick=()=>setLinkMode(!(linkMode&&!circMode));
+// cargar una imagen: se reduce (máx. 1500 px, JPEG) para que quepa en el guardado del navegador y se pone en el centro de la vista
+$('aImg').onclick=()=>$('imgIn').click();
+$('imgIn').onchange=ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{
+    const k=Math.min(1,1500/Math.max(im.width,im.height)),cw=Math.max(1,Math.round(im.width*k)),ch=Math.max(1,Math.round(im.height*k)),c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cw,ch);g.drawImage(im,0,0,cw,ch);
+    const url=c.toDataURL('image/jpeg',.82),ref='i'+Date.now().toString(36);IMG.set(ref,url);push();const a=toW({x:0,y:0}),b=toW({x:W,y:H}),vw=(b.x-a.x)*.5,w=vw,h=w*ch/cw;
+    const e=add({t:'img',ref,x:Math.round((a.x+b.x)/2-w/2),y:Math.round((a.y+b.y)/2-h/2),w:Math.round(w),h:Math.round(h)});els=[e,...els.filter(x=>x!==e)];sel={t:'el',id:e.id};refresh();toast('Imagen cargada: arrástrala para moverla y usa las esquinas para cambiar su tamaño')};im.onerror=()=>toast('No se ha podido abrir esa imagen');im.src=rd.result};rd.readAsDataURL(f)};
 addEventListener('keydown',e=>{if(e.key==='Shift'&&stroke){shiftK=true;dirty=true}if(e.key==='Escape'){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false);if(weldMode!=null){weldMode=null;toast('Soldadura cancelada')}if(subMode!=null){subMode=null;toast('Resta cancelada')}if(jMode){jMode=null;stroke=null;dirty=true}}});
 addEventListener('keyup',e=>{if(e.key==='Shift'&&stroke){shiftK=false;dirty=true}});
 $('drawBtn').onclick=()=>{if(!drawMode){if(linkMode)setLinkMode(false);if(pinMode)setPinMode(false)}if(!drawMode&&labelMode)setLabelMode(false);if(!drawMode&&inkMode)setInk(false);drawMode=!drawMode;if(drawMode)toast('Traza un círculo (polea), un rectángulo (carga) o una cuerda; Esc para salir');$('drawBtn').setAttribute('aria-pressed',drawMode);stage.classList.toggle('drawing',drawMode);ui()};
